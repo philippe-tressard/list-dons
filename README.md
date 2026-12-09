@@ -59,9 +59,10 @@ Chaque contribution passe par la CI ([`.github/workflows/ci.yml`](.github/workfl
 | Image de production | une image qui embarquerait le seed de démonstration ou les tests |
 | Licences | un fichier sans licence déclarée (`reuse lint`, [`REUSE.toml`](REUSE.toml)), une dépendance à licence inconnue ou non admise, un inventaire [`prototype/LICENCES-DEPENDANCES.md`](prototype/LICENCES-DEPENDANCES.md) pas à jour |
 | Données personnelles | toute identité (courriel, organisme, civilité + nom, prénom suivi d’un nom en capitales, nom de fixture) absente de la liste blanche [`scripts/identites-fictives.json`](scripts/identites-fictives.json) |
+| Outillage | un `.githooks/pre-commit` qui laisserait committer sur une base en retard sur `origin/main` (branche sans amont comprise), et un rapport d'environnement qui recopierait l'étiquette ou la banque de mémoire du registre des projets |
 | Secrets | tout secret détecté par gitleaks dans **tout** l'historique, et un scan qui n'aurait pas lu tous les commits |
 
-En local : `node scripts/verifier-donnees-fictives.js`, `reuse lint`, `node scripts/inventaire-licences.js --verifier` et, depuis `prototype/`, `node lib/fiscal.selftest.js` puis `npm test`.
+En local : `bash scripts/tester-outillage.sh`, `node scripts/verifier-donnees-fictives.js`, `reuse lint`, `node scripts/inventaire-licences.js --verifier` et, depuis `prototype/`, `node lib/fiscal.selftest.js` puis `npm test`.
 
 ## Avertissement
 

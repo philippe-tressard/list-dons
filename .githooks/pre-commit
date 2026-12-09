@@ -1,0 +1,69 @@
+#!/bin/sh
+# Refuse un commit posé sur une base en retard sur origin/main (ticket #25, standards/08 §2).
+#
+# Armé une fois par clone : git config core.hooksPath .githooks && git config pull.ff only
+# Le chemin est RELATIF : chaque worktree joue ainsi son propre hook, pas celui du clone
+# principal, périmé dès qu'il retarde.
+#
+# Pourquoi origin/main et pas l'amont de la branche : les branches de lot (celles des
+# worktrees) n'ont pas d'amont, et un contrôle sur `@{u}` y sortirait vert à chaque
+# commit. Les PR fusionnées n'avancent que le serveur : sans `git fetch`, un clone
+# dérive d'autant de PR, et un lot committé dessus réintroduit ce qui a été corrigé.
+#
+# Garde-fou de ce hook : scripts/tester-outillage.sh (CI, job « Outillage »).
+# Dérogation ponctuelle (hors ligne, urgence) : ALLOW_STALE=1 git commit …
+racine=$(git rev-parse --show-toplevel) || exit 1
+
+# ── 1. Retard sur origin/main ────────────────────────────────────────────────
+if [ -z "$ALLOW_STALE" ]; then
+    # Récupération bornée dans le temps : hors ligne, on juge la dernière copie connue.
+    if command -v timeout >/dev/null 2>&1; then
+        timeout 15 git fetch --quiet origin main 2>/dev/null
+    else
+        git fetch --quiet origin main 2>/dev/null
+    fi || echo "⚠ pre-commit : origin/main non rafraîchi (hors ligne ?) — jugé sur la dernière copie connue." >&2
+
+    if ! git rev-parse --quiet --verify refs/remotes/origin/main >/dev/null; then
+        echo "⚠ pre-commit : origin/main illisible — retard NON mesuré (INCONNU)." >&2
+    else
+        # La fusion qui resynchronise apporte origin/main : ce qu'elle apporte n'est pas en retard.
+        fusion=$(git rev-parse --quiet --verify MERGE_HEAD)
+        retard=$(git rev-list --count refs/remotes/origin/main --not HEAD $fusion)
+        if [ "$retard" -gt 0 ]; then
+            branche=$(git rev-parse --abbrev-ref HEAD)
+            cat >&2 <<MSG
+
+✗ Commit refusé : '$branche' est en retard de $retard commit(s) sur origin/main.
+
+  Resynchronise d'abord, puis relance le commit :
+      git merge --ff-only origin/main     # branche sans commit propre (main comprise)
+      git merge origin/main               # branche de lot qui a déjà ses commits
+
+  En dernier recours (hors ligne, urgence) : ALLOW_STALE=1 git commit …
+
+MSG
+            exit 1
+        fi
+    fi
+fi
+
+# ── 2. Ce que la CI juge déjà, en local et vite ──────────────────────────────
+# Un contrôle qui ne peut pas tourner rend INCONNU : il le dit sans bloquer, la CI tranche.
+if ! command -v node >/dev/null 2>&1; then
+    echo "⚠ pre-commit : node absent — moteur fiscal et données fictives NON contrôlés (INCONNU)." >&2
+    exit 0
+fi
+code=0
+if [ -f "$racine/prototype/lib/fiscal.selftest.js" ]; then
+    (cd "$racine/prototype" && node lib/fiscal.selftest.js >/dev/null) || {
+        echo "✗ pre-commit : moteur fiscal — node prototype/lib/fiscal.selftest.js" >&2; code=1; }
+else
+    echo "⚠ pre-commit : prototype/lib/fiscal.selftest.js absent — moteur fiscal NON contrôlé (INCONNU)." >&2
+fi
+if [ -f "$racine/scripts/verifier-donnees-fictives.js" ]; then
+    (cd "$racine" && node scripts/verifier-donnees-fictives.js >/dev/null) || {
+        echo "✗ pre-commit : données personnelles — node scripts/verifier-donnees-fictives.js" >&2; code=1; }
+else
+    echo "⚠ pre-commit : scripts/verifier-donnees-fictives.js absent — données fictives NON contrôlées (INCONNU)." >&2
+fi
+exit "$code"

@@ -76,3 +76,17 @@ Le dépôt est **public** depuis le 06/11/2026 (ticket #10) : **aucune donnée p
 masquées — `standards/12-documentation.md` §7. Les specs peuvent dire qu'elles
 s'inspirent de 5Hostachy, mais restent **instanciées à List-dons** : pas de copie, pas
 de tableau comparatif.
+
+### Clone neuf : armer les hooks git
+
+Une fois par clone (`standards/08-git-et-versioning.md` §2) — chemin **relatif**, pour
+que chaque worktree joue son propre hook :
+
+```bash
+git config core.hooksPath .githooks && git config pull.ff only
+```
+
+`.githooks/pre-commit` refuse un commit sur une base en retard sur `origin/main`, puis
+rejoue le moteur fiscal et le contrôle des données fictives. Le rapport de session
+(`.claude/env-report.sh`) signale un clone non armé ; il n'affiche que l'état vivant,
+le reste vient du registre `~/.claude/projets.json` par le hook global (ticket #26).
