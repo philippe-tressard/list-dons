@@ -87,6 +87,14 @@ jobs:
       - name: Aucune identité hors de scripts/identites-fictives.json
         run: node scripts/verifier-donnees-fictives.js
 
+  outillage:
+    name: Outillage (hook pre-commit, rapport d'environnement)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Le hook refuse une base en retard ; le rapport ne recopie pas le registre
+        run: bash scripts/tester-outillage.sh
+
   secrets:
     name: Secrets (gitleaks, tout l'historique)
     runs-on: ubuntu-latest
