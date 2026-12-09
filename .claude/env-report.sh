@@ -14,7 +14,7 @@ set -uo pipefail
 echo "═══════════════ ENVIRONNEMENT DE TRAVAIL ═══════════════"
 echo "  Répertoire    : $(pwd)"
 if git rev-parse --git-dir >/dev/null 2>&1; then
-  echo "  Dépôt/branche : $(git config --get remote.origin.url 2>/dev/null || echo 'aucun distant') [$(git branch --show-current 2>/dev/null)]"
+  echo "  Dépôt/branche : $(git config --get remote.origin.url 2>/dev/null || echo 'aucun distant') [$(git symbolic-ref --quiet --short HEAD 2>/dev/null || echo 'HEAD détachée')]"
   if [ "$(git config --get core.hooksPath 2>/dev/null)" = ".githooks" ]; then
     echo "  Hooks git     : armés (.githooks)"
   else

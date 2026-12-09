@@ -53,10 +53,15 @@ preparer() {
 cas_commit() {
   local libelle="$1" attendu="$2" prep="$3" derogation="${4:-}" obtenu
   preparer || { echoue "$libelle : dépôt jetable non construit (INCONNU)"; return; }
-  ( cd "$TMP/clone" && eval "$prep" ) >/dev/null 2>&1
+  # Une préparation ratée ferait juger un autre cas que celui annoncé.
+  ( cd "$TMP/clone" && eval "$prep" ) >"$TMP/sortie" 2>&1 \
+    || { echoue "$libelle : préparation en échec (INCONNU)"; sed 's/^/    /' "$TMP/sortie" >&2; return; }
   if ( cd "$TMP/clone" && echo "$libelle" >> g && gitj add g \
        && ALLOW_STALE="$derogation" gitj commit -qm essai ) >"$TMP/sortie" 2>&1
-  then obtenu=accepté; else obtenu=refusé; fi
+  then obtenu=accepté
+  # Un refus ne compte que s'il vient du hook, pas d'une identité git ou d'un contrôle rapide.
+  elif grep -q "Commit refusé" "$TMP/sortie"; then obtenu=refusé
+  else obtenu="refusé pour une autre cause"; fi
   if [ "$attendu" = "$obtenu" ]; then reussi; else
     echoue "commit « $libelle » : attendu $attendu, obtenu $obtenu"; sed 's/^/    /' "$TMP/sortie" >&2; fi
 }
@@ -71,11 +76,19 @@ cas_commit "fusion de resynchronisation en conflit"    accepté \
   "gitj switch -qc lot && echo conflit > f && gitj commit -qnam conflit && gitj fetch -q \
    && { gitj merge -q origin/main; echo résolu > f; gitj add f; }"
 
-# Sans origin/main lisible : INCONNU, dit sur la sortie d'erreur, sans bloquer.
-preparer && git -C "$TMP/clone" remote remove origin
-if ( cd "$TMP/clone" && echo x >> g && gitj add g && gitj commit -qm essai ) >"$TMP/sortie" 2>&1 \
-   && grep -q "INCONNU" "$TMP/sortie"; then reussi; else
-  echoue "sans origin/main : le hook doit laisser passer en disant INCONNU"; sed 's/^/    /' "$TMP/sortie" >&2; fi
+# Retard non mesurable : INCONNU dit sur la sortie d'erreur, sans bloquer. Le message
+# propre au retard est exigé : les contrôles rapides absents du dépôt jetable disent
+# aussi INCONNU, et suffiraient à un motif plus large.
+inconnu() { # inconnu <libellé> <commande préparatoire dans le clone>
+  preparer && ( cd "$TMP/clone" && eval "$2" ) >/dev/null 2>&1 \
+    || { echoue "$1 : préparation en échec (INCONNU)"; return; }
+  if ( cd "$TMP/clone" && echo x >> g && gitj add g && gitj commit -qm essai ) >"$TMP/sortie" 2>&1 \
+     && grep -q "retard NON mesuré" "$TMP/sortie"; then reussi; else
+    echoue "$1 : le hook doit laisser passer en disant « retard NON mesuré »"; sed 's/^/    /' "$TMP/sortie" >&2; fi
+}
+inconnu "sans origin/main"            "git remote remove origin"
+inconnu "branche orpheline (HEAD vide)" "gitj switch -q --orphan neuve"
+
 
 # ── 2. Le rapport d'environnement ─────────────────────────────────────────────
 # Ce que le hook global affiche depuis le registre ne se recopie pas ici.
