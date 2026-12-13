@@ -16,12 +16,19 @@ const COMPTE = { identifiant: 'demo@list-dons.fr', motDePasse: 'mot-de-passe-de-
 /** Le compte tel qu'il s'écrit dans `db.utilisateur` (coût bcrypt réduit : c'est un test). */
 const utilisateurDeTest = () => ({ identifiant: COMPTE.identifiant, hash: bcrypt.hashSync(COMPTE.motDePasse, 4) });
 
+/**
+ * POST JSON sur l'instance `srv`. `corps` : un objet (sérialisé) ou une chaîne envoyée telle
+ * quelle (un JSON volontairement illisible) ; `cookie` : la session, s'il en faut une.
+ */
+function poster(srv, route, corps, cookie) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (cookie) headers.cookie = cookie;
+  return fetch(srv.url + route, { method: 'POST', headers, body: typeof corps === 'string' ? corps : JSON.stringify(corps) });
+}
+
 /** Connecte le compte de test sur l'instance `srv` ; rend le cookie de session. */
-async function connecter(srv) {
-  const r = await fetch(srv.url + '/api/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifiant: COMPTE.identifiant, password: COMPTE.motDePasse }),
-  });
+async function connecter(srv, motDePasse = COMPTE.motDePasse) {
+  const r = await poster(srv, '/api/login', { identifiant: COMPTE.identifiant, password: motDePasse });
   assert.strictEqual(r.status, 200, 'connexion du compte de test');
   return r.headers.get('set-cookie').split(';')[0];
 }
@@ -69,4 +76,4 @@ async function demarrer(db, fichiers = {}, dossierExistant = null, { env = {} } 
   };
 }
 
-module.exports = { demarrer, connecter, utilisateurDeTest };
+module.exports = { demarrer, connecter, poster, utilisateurDeTest, COMPTE };

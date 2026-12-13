@@ -8,29 +8,16 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { demarrer } = require('./aide-serveur');
+const { demarrer, connecter, poster, utilisateurDeTest, COMPTE } = require('./aide-serveur');
 
-const COMPTE = { identifiant: 'demo@list-dons.fr', motDePasse: 'mot-de-passe-de-test' };
 const base = () => ({
-  utilisateur: { identifiant: COMPTE.identifiant, hash: bcrypt.hashSync(COMPTE.motDePasse, 4) },
+  utilisateur: utilisateurDeTest(),
   exercices: [{ annee: 2025, revenuImposable: null, statut: 'en_cours' }],
   beneficiaires: [], appreciations: [], dons: [], recurrents: [],
 });
 
-function poster(srv, route, corps, cookie) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (cookie) headers.cookie = cookie;
-  return fetch(srv.url + route, { method: 'POST', headers, body: JSON.stringify(corps) });
-}
 const lire = (srv, route, cookie) => fetch(srv.url + route, cookie ? { headers: { cookie } } : {});
-const cookieDe = (r) => (r.headers.get('set-cookie') || '').split(';')[0];
-async function connecter(srv, motDePasse = COMPTE.motDePasse) {
-  const r = await poster(srv, '/api/login', { identifiant: COMPTE.identifiant, password: motDePasse });
-  assert.strictEqual(r.status, 200, srv.journal());
-  return cookieDe(r);
-}
 // Le code est inscrit au journal du serveur : c'est le canal prévu (specs/web/authentification.md).
 const dernierCode = (srv) => [...srv.journal().matchAll(/CODE À USAGE UNIQUE : ([0-9A-F]+)/g)].pop()?.[1];
 
