@@ -42,8 +42,12 @@
 | Surface sombre | `#162236` |
 | Bord sombre | `#2A3F5A` |
 | Texte clair | `#E8E6E1` |
+| Texte de marque (titres, liens, onglet actif, bouton contour) | `#cfe0f5` |
+| Texte secondaire (chiffres clés) | `#7FC29B` |
+| Texte danger | `#F08A7E` |
+| Texte info (liens d'action) | `#7DB3EA` |
 
-> Respect de `prefers-color-scheme` (clair/sombre).
+> Respect de `prefers-color-scheme` (clair/sombre). Une couleur de **texte** et une couleur de **fond** de marque sont deux rôles distincts (`--texte-marque` ≠ `--primary`, ticket #52) : le thème sombre redéfinit le premier, jamais le second, où le texte reste blanc. Les pastilles claires (badges, suivi) gardent leurs couleurs dans les deux thèmes, avec un texte foncé : succès `#266B45`, alerte `#8A5A0B` ; bouton « démo » : `#1A1A2E` sur `#C9983A`.
 
 ---
 
@@ -120,6 +124,8 @@ Cible **WCAG 2.2 AA** : navigation clavier complète, focus visible, ARIA sur co
 | `#1A1A2E` sur `#F2EFE9` | ≥ 12:1 | ✅ |
 | Blanc sur `#1E3A5F` | ≥ 8,5:1 | ✅ |
 | Blanc sur `#3D6B4F` | ≥ 5,5:1 | ✅ |
+
+Chaque couple texte/fond de `prototype/public/styles.css` est mesuré dans les deux thèmes par `prototype/test/contraste.test.js` (échec sous 4,5:1) ; une couleur en ligne dans le HTML produit par le JS est refusée, pour qu'aucune n'échappe à la mesure.
 
 ---
 

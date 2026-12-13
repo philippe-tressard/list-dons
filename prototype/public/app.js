@@ -213,13 +213,13 @@ async function renderMain() {
       <label class="year-pick">Exercice&nbsp;
         <select id="yearsel">${years.map((y) => `<option ${y === state.year ? 'selected' : ''}>${y}</option>`).join('')}</select>
       </label>
-      <button class="btn btn-sm btn-outline" id="addyear" style="background:#fff">+ Année</button>
+      <button class="btn btn-sm btn-sur-barre" id="addyear">+ Année</button>
       <span class="spacer"></span>
-      <button class="btn btn-sm ${state.demo ? 'btn-demo-on' : 'btn-outline'}" id="demotoggle" ${state.demo ? '' : 'style="background:#fff"'}
+      <button class="btn btn-sm ${state.demo ? 'btn-demo-on' : 'btn-sur-barre'}" id="demotoggle"
         title="Anonymise les bénéficiaires et montants à l'écran (utile pour une démonstration) ; le PDF récapitulatif reste réel.">
         🕶️ ${state.demo ? 'Démo active' : 'Confidentialité'}
       </button>
-      <button class="btn btn-sm btn-outline" id="logout" style="background:#fff">Déconnexion</button>
+      <button class="btn btn-sm btn-sur-barre" id="logout">Déconnexion</button>
     </header>
     <nav class="tabs">
       ${[['dashboard', 'Tableau de bord'], ['benef', 'Bénéficiaires'], ['params', 'Paramètres']].map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k ? 'active' : ''}">${l}</button>`).join('')}
