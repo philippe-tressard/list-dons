@@ -16,6 +16,7 @@ const pdf = require('./lib/pdf');
 const justificatifs = require('./lib/justificatifs');
 const { creerAuth } = require('./lib/auth');
 const sauvegarde = require('./lib/sauvegarde');
+const dates = require('./lib/dates');
 // Version servie, lue à un seul endroit : prouve après déploiement ce qui tourne (standards/08 §6).
 const { version: VERSION } = require('./package.json');
 
@@ -52,7 +53,6 @@ function montantCents(v) {
   if (!isFinite(n) || n < 0) return null;
   return Math.round(n * 100);
 }
-const validDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(new Date(s + 'T00:00:00').getTime());
 const CAT_CODES = new Set(fiscal.CATEGORIES.map((c) => c.code));
 const FREQUENCES = new Set(['mensuel', 'trimestriel', 'annuel']);
 
@@ -148,7 +148,7 @@ api.patch('/beneficiaires/:id', (req, res) => {
 api.get('/beneficiaires/:id/appreciations', (req, res) => res.json(store.get().appreciations.filter((a) => a.beneficiaireId === req.params.id).sort((a, b) => (a.date < b.date ? 1 : -1))));
 api.post('/beneficiaires/:id/appreciations', (req, res) => {
   const db = store.get();
-  const a = { id: store.uid(), beneficiaireId: req.params.id, date: req.body.date || new Date().toISOString().slice(0, 10), ton: req.body.ton || 'neutre', commentaire: req.body.commentaire || '' };
+  const a = { id: store.uid(), beneficiaireId: req.params.id, date: req.body.date || dates.aujourdhui(), ton: req.body.ton || 'neutre', commentaire: req.body.commentaire || '' };
   db.appreciations.push(a); store.save(); res.json(a);
 });
 
@@ -165,11 +165,11 @@ api.post('/dons', (req, res) => {
   const db = store.get();
   const { beneficiaireId, date, montant, moyen, numeroRecu, note } = req.body || {};
   if (!beneficiaireId || !date || montant == null) return res.status(400).json({ error: 'Bénéficiaire, date et montant requis' });
-  if (!validDate(date)) return res.status(400).json({ error: 'Date invalide (attendu AAAA-MM-JJ)' });
+  if (!dates.dateValide(date)) return res.status(400).json({ error: 'Date invalide (attendu AAAA-MM-JJ)' });
   const cents = montantCents(montant);
   if (cents === null || cents <= 0) return res.status(400).json({ error: 'Montant invalide' });
   if (!db.beneficiaires.find((b) => b.id === beneficiaireId)) return res.status(400).json({ error: 'Bénéficiaire inconnu' });
-  const annee = parseInt(date.slice(0, 4), 10);
+  const annee = dates.anneeDeDate(date);
   const d = { id: store.uid(), annee, beneficiaireId, date, montant: cents, moyen: moyen || 'CB', numeroRecu: numeroRecu || '', note: note || '', recurrentId: null, justificatifs: [] };
   db.dons.push(d);
   if (!db.exercices.find((e) => e.annee === annee)) db.exercices.push({ annee, revenuImposable: null, statut: 'en_cours' });
@@ -180,10 +180,10 @@ api.patch('/dons/:id', (req, res) => {
   const d = db.dons.find((x) => x.id === req.params.id);
   if (!d) return res.status(404).json({ error: 'Introuvable' });
   if ('montant' in req.body) { const c = montantCents(req.body.montant); if (c === null || c <= 0) return res.status(400).json({ error: 'Montant invalide' }); d.montant = c; }
-  if ('date' in req.body && !validDate(req.body.date)) return res.status(400).json({ error: 'Date invalide (attendu AAAA-MM-JJ)' });
+  if ('date' in req.body && !dates.dateValide(req.body.date)) return res.status(400).json({ error: 'Date invalide (attendu AAAA-MM-JJ)' });
   if ('beneficiaireId' in req.body && !db.beneficiaires.find((b) => b.id === req.body.beneficiaireId)) return res.status(400).json({ error: 'Bénéficiaire inconnu' });
   for (const k of ['date', 'moyen', 'numeroRecu', 'note', 'beneficiaireId']) if (k in req.body) d[k] = req.body[k];
-  if ('date' in req.body) d.annee = parseInt(d.date.slice(0, 4), 10);
+  if ('date' in req.body) d.annee = dates.anneeDeDate(d.date);
   store.save(); res.json(d);
 });
 api.delete('/dons/:id', (req, res) => {
@@ -198,7 +198,7 @@ api.post('/recurrents', (req, res) => {
   const { beneficiaireId, montant, frequence, dateDebut, moyen, note, annee } = req.body || {};
   if (!beneficiaireId || montant == null || !frequence || !dateDebut || !annee) return res.status(400).json({ error: 'Champs requis manquants' });
   if (!FREQUENCES.has(frequence)) return res.status(400).json({ error: 'Fréquence invalide' });
-  if (!validDate(dateDebut)) return res.status(400).json({ error: 'Date de début invalide (attendu AAAA-MM-JJ)' });
+  if (!dates.dateValide(dateDebut)) return res.status(400).json({ error: 'Date de début invalide (attendu AAAA-MM-JJ)' });
   const cents = montantCents(montant);
   if (cents === null || cents <= 0) return res.status(400).json({ error: 'Montant invalide' });
   if (!db.beneficiaires.find((b) => b.id === beneficiaireId)) return res.status(400).json({ error: 'Bénéficiaire inconnu' });
@@ -208,24 +208,18 @@ api.post('/recurrents', (req, res) => {
   const rec = { id: store.uid(), beneficiaireId, montant: cents, frequence, dateDebut, dateFin: null, moyen: moyen || 'Prélèvement', note: note || '', statut: 'actif' };
   db.recurrents.push(rec);
   const pas = { mensuel: 1, trimestriel: 3, annuel: 12 }[frequence] || 1;
-  const start = new Date(dateDebut + 'T00:00:00');
-  const today = new Date();
-  const finAnnee = new Date(parseInt(annee, 10), 11, 31);
-  const limite = today < finAnnee ? today : finAnnee;
-  let genere = 0;
-  for (let dt = new Date(start); dt <= limite; dt.setMonth(dt.getMonth() + pas)) {
-    if (dt.getFullYear() !== parseInt(annee, 10)) continue;
-    const iso = dt.toISOString().slice(0, 10);
-    db.dons.push({ id: store.uid(), annee: parseInt(annee, 10), beneficiaireId, date: iso, montant: rec.montant, moyen: rec.moyen, numeroRecu: '', note: 'Échéance ' + frequence, recurrentId: rec.id, justificatifs: [] });
-    genere++;
+  // Dates civiles (lib/dates.js, ticket #30) : chaque échéance tombe dans l'exercice demandé.
+  const echeances = dates.echeances(dateDebut, pas, anneeInt, dates.aujourdhui());
+  for (const date of echeances) {
+    db.dons.push({ id: store.uid(), annee: dates.anneeDeDate(date), beneficiaireId, date, montant: rec.montant, moyen: rec.moyen, numeroRecu: '', note: 'Échéance ' + frequence, recurrentId: rec.id, justificatifs: [] });
   }
-  store.save(); res.json({ recurrent: rec, versementsGeneres: genere });
+  store.save(); res.json({ recurrent: rec, versementsGeneres: echeances.length });
 });
 api.post('/recurrents/:id/arreter', (req, res) => {
   const db = store.get();
   const rec = db.recurrents.find((r) => r.id === req.params.id);
   if (!rec) return res.status(404).json({ error: 'Introuvable' });
-  rec.statut = 'arrete'; rec.dateFin = new Date().toISOString().slice(0, 10);
+  rec.statut = 'arrete'; rec.dateFin = dates.aujourdhui();
   store.save(); res.json({ ok: true, rappel: "Pensez à résilier aussi le prélèvement réel auprès de l'organisme / la banque." });
 });
 
