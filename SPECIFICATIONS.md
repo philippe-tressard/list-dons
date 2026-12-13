@@ -1,7 +1,7 @@
 # List-dons — Spécifications
 
 > Fichier central des spécifications. **Source de vérité unique**, mis à jour à chaque évolution.
-> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-11-05
+> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-13
 
 ---
 
@@ -50,6 +50,7 @@
 | 2026-11-05 | 3.9     | Claude | **Type des reçus contrôlé** (ticket #17) : un justificatif n'est admis que si ses premiers octets sont ceux d'un PDF, d'un JPEG ou d'un PNG (`prototype/lib/justificatifs.js`) ; sinon HTTP 415 et fichier effacé. Le type enregistré et servi est celui des octets ; le téléchargement est toujours une pièce jointe, et un reçu d'avant ce contrôle au type non admis est servi en `application/octet-stream`. L'écran signale le refus au lieu d'échouer en silence. Tests : `test/justificatifs.test.js`. |
 | 2026-11-05 | 3.10    | Claude | **Version visible** (ticket #18) : la version de `prototype/package.json`, lue en un seul endroit du serveur, est servie par `/api/session` (sans connexion) et affichée en pied de page de l'application et des mentions légales ; elle prouve après un déploiement ce qui tourne (`deploy/README.md`, « Exploitation »). Test : `test/version.test.js`. Le lien du pied de page ne se coupe plus sur mobile. |
 | 2026-11-05 | 3.11    | Claude | **Cultes sourcés** (ticket #19) : la fin du taux de 75 % (versements du 02/06/2021 au 31/12/2022, loi n° 2021-953 art. 18) et le régime actuel (art. 200, 1, e) du CGI, absent du 1 ter, version du 21/02/2026) sont vérifiés sur Légifrance et cités au §6.2 ; « à ma connaissance » retiré. Aucun changement du moteur : ces dons restaient en `ir_general` (66 %). `.gitignore` débarrassé des sections de la cible abandonnée. |
+| 2026-12-13 | 3.12    | Claude | **État de la sauvegarde visible dans l'application** (EF-066, tickets #28 et #43) : la sauvegarde nocturne avait échoué 39 nuits de suite sans que rien le dise. Le dossier des archives est monté en lecture seule dans le conteneur ; le serveur juge l'âge de la plus récente (`prototype/lib/sauvegarde.js`, même seuil de 26 h et même motif que `deploy/backup-listdons.sh`, tenus par un test) et l'écran l'affiche : bandeau sur tous les onglets si elle est en retard, absente ou d'état inconnu, ligne permanente dans Paramètres. Ce n'est pas une supervision (§11) : personne n'est prévenu s'il n'ouvre pas l'application. |
 
 ---
 
@@ -504,7 +505,7 @@ Les deux applications partagent la machine, **rien d'autre**. Invariants à resp
 - **CD / MEP** : `docker compose up --build -d` ; script d'**auto-déploiement** ; build sélectif + cache (option `--nocache`).
 - **Migrations** jouées automatiquement au démarrage.
 - **Observabilité** : endpoint `/api/health`, logs structurés (sans données personnelles), rotation des logs.
-- **Résilience — niveau SIMPLE (décidé)** : `restart: unless-stopped` suffit. **Pas** de monitoring/alerting/failover (surdimensionné pour un usage perso LAN, et réduit le risque d'interférence avec l'autre application). Un endpoint `/health` basique est admis, sans alerting.
+- **Résilience — niveau SIMPLE (décidé)** : `restart: unless-stopped` suffit. **Pas** de monitoring/alerting/failover (surdimensionné pour un usage perso LAN, et réduit le risque d'interférence avec l'autre application). Un endpoint `/health` basique est admis, sans alerting. L'application affiche en revanche l'âge de sa dernière sauvegarde (EF-066) : un constat à l'écran, sans canal ni dépendance extérieure.
 - **Sauvegardes (obligatoires)** : sauvegarde **quotidienne automatique** de la base JSON + reçus vers `~/list-dons/backups`, rotation, et **procédure de restauration testée** et documentée. C'est le vrai filet de sécurité d'un usage perso.
 - **Sécurité infra** : n'exposer que 80/443 ; SSH restreint au LAN ; mises à jour mensuelles.
 - **Documentation** : README, guide d'auto-hébergement, `.env.example`, CONTRIBUTING, SECURITY.

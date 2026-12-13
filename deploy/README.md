@@ -73,7 +73,7 @@ Les données (base + uploads) sont dans le volume `listdons_data`, indépendant 
 
 ## Sauvegarde (isolée)
 
-`backup-listdons.sh` sauvegarde le volume `listdons_data` (base + reçus) vers `~/list-dons/backups`, en `.tar.gz` horodaté, avec rotation (**7 dernières = 1 semaine**, les plus anciennes sont supprimées). Tourne sous le compte de déploiement (sans `sudo`), ne touche que les ressources `listdons_*`.
+`backup-listdons.sh` sauvegarde le volume `listdons_data` (base + reçus) vers le dossier `backups` voisin de `deploy/` (`~/list-dons/backups`), en `.tar.gz` horodaté, avec rotation (**7 dernières = 1 semaine**, les plus anciennes sont supprimées). Tourne sous le compte de déploiement (sans `sudo`), ne touche que les ressources `listdons_*`.
 
 Cron quotidien (04:15, hors des créneaux 5Hostachy), dans la crontab du compte de déploiement — cette ligne en est la seule copie :
 ```bash
@@ -89,7 +89,9 @@ bash ~/list-dons/deploy/backup-listdons.sh --verifier   # code 0 : OK · 1 : KO 
 ```
 `deploy-rpi2.sh` lance ce contrôle à la fin de chaque déploiement et finit en échec (code 3) s'il n'est pas vert.
 
-> ⚠️ **Personne n'est prévenu entre deux déploiements.** List-dons n'a aucun canal d'alerte (pas de courriel, pas de supervision) : ce contrôle n'est lu que par qui déploie ou le lance. Une panne du cron reste donc invisible jusque-là. Ce que le contrôle ne dit pas non plus : que `db.json` est valide, que l'archive se restaure, ni qu'il en existe une copie hors du nœud.
+**L'application le montre** (ticket #43). Le dossier `backups` est monté en **lecture seule** dans le conteneur (`../backups` → `/sauvegardes`, `docker-compose.rpi2.yml`) : le serveur y lit le nom et la date des archives, jamais leur contenu. Dès que la plus récente a plus de 26 h, qu'il n'y en a aucune ou que le dossier est illisible, un bandeau s'affiche sur tous les onglets ; l'onglet Paramètres donne l'état en permanence (« Dernière sauvegarde le … »), et le serveur l'écrit à son démarrage (`docker logs listdons_app`, ligne « Sauvegarde : »). `deploy-rpi2.sh` crée `backups` avant de lancer le conteneur : créé par Docker, le dossier appartiendrait à root et le cron n'y écrirait plus.
+
+> ⚠️ **Personne n'est prévenu s'il n'ouvre pas l'application** : pas de courriel, pas de supervision. L'écran ne relit pas l'archive — seul `--verifier` le fait. Ce que ni l'un ni l'autre ne dit : que `db.json` est valide, que l'archive se restaure, ni qu'il en existe une copie hors du nœud.
 
 **Restaurer** une sauvegarde :
 ```bash

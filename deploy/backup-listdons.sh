@@ -2,8 +2,9 @@
 # =============================================================================
 #  backup-listdons.sh — Sauvegarde quotidienne ISOLÉE du volume listdons_data.
 #
-#  Dump (base JSON + uploads + secret) du volume Docker `listdons_data` vers
-#  ~/list-dons/backups, en .tar.gz horodaté, avec rotation.
+#  Dump (base JSON + uploads + secret) du volume Docker `listdons_data` vers le
+#  dossier `backups` voisin de `deploy/` (~/list-dons/backups sur le nœud), en .tar.gz
+#  horodaté, avec rotation.
 #
 #     bash backup-listdons.sh              sauvegarde, RELIT l'archive, puis rotation
 #     bash backup-listdons.sh --verifier   la dernière archive existe, est récente et se relit
@@ -16,13 +17,20 @@
 #  Tâche planifiée : la ligne de cron vit dans deploy/README.md, « Sauvegarde », et
 #  nulle part ailleurs. Elle lance ce script par `bash`, jamais directement.
 #
-#  Qui lit --verifier : deploy-rpi2.sh à chaque déploiement, et quiconque le lance.
-#  Personne entre deux : List-dons n'a aucun canal d'alerte (ticket #28).
+#  Qui lit l'état de la sauvegarde :
+#   - l'application, à chaque écran : elle lit l'âge de la dernière archive dans ce
+#     dossier, monté en lecture seule, et l'affiche (bandeau, onglet Paramètres — #43) ;
+#   - deploy-rpi2.sh à chaque déploiement, et quiconque lance --verifier.
+#  Personne n'est prévenu s'il n'ouvre pas l'application.
 # =============================================================================
 set -euo pipefail
 
 VOLUME="listdons_data"
-BACKUP_DIR="${LISTDONS_BACKUP_DIR:-${HOME}/list-dons/backups}"
+# Le dossier `backups` voisin de `deploy/` : le même que celui que le Compose monte
+# dans le conteneur (`../backups`), où que la copie soit posée.
+BACKUP_DIR="${LISTDONS_BACKUP_DIR:-$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)/backups}"
+# MOTIF et MAX_HEURES sont repris par prototype/lib/sauvegarde.js, qui juge l'âge pour
+# l'écran ; prototype/test/sauvegarde.test.js échoue si les deux divergent.
 MOTIF="listdons-*.tar.gz"
 KEEP=7                                    # nombre de sauvegardes conservées (1 semaine)
 IMAGE="listdons-app:latest"               # image déjà présente (base alpine) — pas de pull

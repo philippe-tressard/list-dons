@@ -13,11 +13,18 @@ services:
     environment:
       - PORT=8080
       - TZ=Europe/Paris
+      # Où le serveur LIT l'état de la sauvegarde (bandeau de l'application, ticket #43).
+      - LISTDONS_BACKUP_DIR=/sauvegardes
     ports:
       # hôte:conteneur — l'hôte n'expose que le port LAN choisi (défaut 8080)
       - "${LISTDONS_PORT:-8080}:8080"
     volumes:
       - listdons_data:/app/data      # base JSON + uploads du prototype (isolé)
+      # Les archives de backup-listdons.sh — le dossier `backups` voisin de `deploy/` —
+      # en LECTURE SEULE : le serveur y lit des noms et des dates, jamais un contenu.
+      # deploy-rpi2.sh crée ce dossier avant `up` : créé par Docker, il appartiendrait
+      # à root et la sauvegarde nocturne n'y écrirait plus.
+      - ../backups:/sauvegardes:ro
     networks:
       - listdons_net
     logging:

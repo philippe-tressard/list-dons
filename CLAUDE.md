@@ -65,9 +65,14 @@ sauvegarde testée et le post-check **P7** (le correctif est-il observable ?), s
 
 La sauvegarde se constate, elle ne se suppose pas : `bash deploy/backup-listdons.sh
 --verifier` sur le nœud (dernière archive de moins de 26 h, relue par `tar`). Le script
-de déploiement le lance en fin de course ; **personne n'est prévenu entre deux
-déploiements**, List-dons n'ayant aucun canal d'alerte — du 05/11 au 13/12/2026, 39 nuits
-sans archive n'ont rien déclenché (ticket #28). Le cron lance le script par `bash`.
+de déploiement le lance en fin de course. Du 05/11 au 13/12/2026, 39 nuits sans archive
+n'ont rien déclenché (ticket #28) : depuis, **l'application montre l'âge de la dernière
+archive** — bandeau sur tous les onglets dès 26 h, état permanent dans Paramètres
+(ticket #43 ; `prototype/lib/sauvegarde.js`, dossier `backups` monté en lecture seule).
+Personne n'est prévenu s'il n'ouvre pas l'application. Le cron lance le script par `bash`.
+
+Le seuil et le motif des archives sont écrits deux fois (script shell, serveur) :
+`prototype/test/sauvegarde.test.js` compare les deux verdicts et échoue s'ils divergent.
 
 ### Anti-complexité
 
