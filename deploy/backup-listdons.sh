@@ -9,9 +9,8 @@
 #  QUE le volume listdons_data (monté en lecture seule) et le dossier backups.
 #  N'interagit avec AUCUNE ressource hostachy_*.
 #
-#  Cron suggéré (crontab du compte de déploiement) :
-#     15 4 * * * $HOME/list-dons/deploy/backup-listdons.sh \
-#                  >> $HOME/list-dons/backups/backup.log 2>&1
+#  Tâche planifiée : la ligne de cron vit dans deploy/README.md, « Sauvegarde », et
+#  nulle part ailleurs. Elle lance ce script par `bash`, jamais directement.
 # =============================================================================
 set -euo pipefail
 

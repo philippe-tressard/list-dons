@@ -73,10 +73,12 @@ Les données (base + uploads) sont dans le volume `listdons_data`, indépendant 
 
 `backup-listdons.sh` sauvegarde le volume `listdons_data` (base + reçus) vers `~/list-dons/backups`, en `.tar.gz` horodaté, avec rotation (**7 dernières = 1 semaine**, les plus anciennes sont supprimées). Tourne sous le compte de déploiement (sans `sudo`), ne touche que les ressources `listdons_*`.
 
-Cron quotidien (04:15, hors des créneaux 5Hostachy) :
+Cron quotidien (04:15, hors des créneaux 5Hostachy), dans la crontab du compte de déploiement — cette ligne en est la seule copie :
 ```bash
-15 4 * * * $HOME/list-dons/deploy/backup-listdons.sh >> $HOME/list-dons/backups/backup.log 2>&1
+15 4 * * * bash $HOME/list-dons/deploy/backup-listdons.sh >> $HOME/list-dons/backups/backup.log 2>&1
 ```
+Le script est lancé par `bash`, jamais directement : la tâche tient ainsi même si une copie lui a fait perdre son bit d'exécution. Du 05/11 au 13/12/2026, lancé tel quel après une copie en `100644`, il a échoué 39 nuits de suite (« Permission denied ») sans que rien le signale (ticket #28). La CI refuse désormais un fichier à shebang qui n'est pas en `100755` dans l'index, et une ligne de cron qui ne passe pas par `bash`.
+
 Lancer à la demande : `bash ~/list-dons/deploy/backup-listdons.sh`
 
 **Restaurer** une sauvegarde :
