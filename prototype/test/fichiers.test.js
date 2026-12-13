@@ -8,13 +8,10 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const bcrypt = require('bcryptjs');
-const { demarrer } = require('./aide-serveur');
+const { demarrer, poster, utilisateurDeTest, COMPTE } = require('./aide-serveur');
 
-const COMPTE = { identifiant: 'demo@list-dons.fr', motDePasse: 'mot-de-passe-de-test' };
 const vide = { exercices: [], beneficiaires: [], appreciations: [], dons: [], recurrents: [] };
 const mode = (f) => fs.statSync(f).mode & 0o777;
-const poster = (srv, route, corps) => fetch(srv.url + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
 
 test('le secret de session et la base ne sont lisibles que de leur propriétaire', async () => {
   const srv = await demarrer({ ...vide, utilisateur: null });
@@ -39,7 +36,7 @@ test('un secret existant en 644 est ramené à 600 au démarrage, et reste le m�
 });
 
 test('en HTTP, le cookie de session est HttpOnly et SameSite=Strict, sans Secure : la connexion marche sur le réseau local', async () => {
-  const srv = await demarrer({ ...vide, utilisateur: { identifiant: COMPTE.identifiant, hash: bcrypt.hashSync(COMPTE.motDePasse, 4) } });
+  const srv = await demarrer({ ...vide, utilisateur: utilisateurDeTest() });
   try {
     const r = await poster(srv, '/api/login', { identifiant: COMPTE.identifiant, password: COMPTE.motDePasse });
     assert.strictEqual(r.status, 200);

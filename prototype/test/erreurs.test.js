@@ -6,19 +6,15 @@
  */
 const test = require('node:test');
 const assert = require('node:assert');
-const bcrypt = require('bcryptjs');
-const { demarrer } = require('./aide-serveur');
+const { demarrer, poster, utilisateurDeTest, COMPTE } = require('./aide-serveur');
 
-const COMPTE = { identifiant: 'demo@list-dons.fr', motDePasse: 'mot-de-passe-de-test' };
 const vide = { exercices: [], beneficiaires: [], appreciations: [], dons: [], recurrents: [] };
 let srv, srvSansCompte;
 test.before(async () => {
-  srv = await demarrer({ ...vide, utilisateur: { identifiant: COMPTE.identifiant, hash: bcrypt.hashSync(COMPTE.motDePasse, 4) } });
+  srv = await demarrer({ ...vide, utilisateur: utilisateurDeTest() });
   srvSansCompte = await demarrer({ ...vide, utilisateur: null });
 });
 test.after(() => { srv?.arreter(); srvSansCompte?.arreter(); });
-
-const envoyer = (s, route, corps) => fetch(s.url + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corps });
 
 // Rien de l'installation dans le corps : pile (« at … (fichier:ligne) »), chemin, module.
 function sansDetail(corps) {
@@ -29,7 +25,7 @@ function sansDetail(corps) {
 }
 
 test('un JSON tronqué rend 400 en JSON, sans pile ni chemin', async () => {
-  const r = await envoyer(srv, '/api/login', '{"identifiant": "x", "pass');
+  const r = await poster(srv, '/api/login', '{"identifiant": "x", "pass');
   assert.strictEqual(r.status, 400);
   const corps = await r.text();
   sansDetail(corps);
@@ -44,7 +40,7 @@ for (const [nom, s, route, corps] of [
   ['/api/setup', () => srvSansCompte, '/api/setup', { identifiant: 'demo@list-dons.fr', password: 1234567 }],
 ]) {
   test(`${nom} : une valeur non textuelle rend 400, sans pile`, async () => {
-    const r = await envoyer(s(), route, JSON.stringify(corps));
+    const r = await poster(s(), route, corps);
     assert.strictEqual(r.status, 400, await r.clone().text());
     sansDetail(await r.text());
   });
@@ -56,6 +52,6 @@ test('le compte n’a pas été créé par un mot de passe non textuel', async (
 });
 
 test('la connexion marche toujours avec des valeurs textuelles', async () => {
-  const r = await envoyer(srv, '/api/login', JSON.stringify({ identifiant: COMPTE.identifiant, password: COMPTE.motDePasse }));
+  const r = await poster(srv, '/api/login', { identifiant: COMPTE.identifiant, password: COMPTE.motDePasse });
   assert.strictEqual(r.status, 200);
 });
