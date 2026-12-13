@@ -188,6 +188,8 @@ api.patch('/dons/:id', (req, res) => {
 });
 api.delete('/dons/:id', (req, res) => {
   const db = store.get();
+  // Suppression complète : les reçus du don partent avec lui (ticket #35).
+  justificatifs.retirerFichiers(store.UPLOAD_DIR, db.dons.find((x) => x.id === req.params.id)?.justificatifs);
   db.dons = db.dons.filter((x) => x.id !== req.params.id);
   store.save(); res.json({ ok: true });
 });
@@ -227,7 +229,11 @@ api.post('/recurrents/:id/arreter', (req, res) => {
 api.post('/dons/:id/justificatifs', upload.single('fichier'), (req, res) => {
   const db = store.get();
   const d = db.dons.find((x) => x.id === req.params.id);
-  if (!d) return res.status(404).json({ error: 'Don introuvable' });
+  if (!d) {
+    // multer a déjà écrit le fichier : un envoi refusé ne laisse rien sur le disque.
+    if (req.file) fs.unlinkSync(req.file.path);
+    return res.status(404).json({ error: 'Don introuvable' });
+  }
   if (!req.file) return res.status(400).json({ error: 'Aucun fichier' });
   // Le type se lit dans les octets, jamais dans ce qu'annonce le client (ticket #17).
   const type = justificatifs.typeDuFichier(req.file.path);
@@ -253,7 +259,7 @@ api.delete('/dons/:donId/justificatifs/:jId', (req, res) => {
   if (!d) return res.status(404).json({ error: 'Don introuvable' });
   const j = d.justificatifs.find((x) => x.id === req.params.jId);
   if (!j) return res.status(404).json({ error: 'Justificatif introuvable' });
-  try { fs.unlinkSync(path.join(store.UPLOAD_DIR, j.fichier)); } catch { /* fichier déjà absent */ }
+  justificatifs.retirerFichiers(store.UPLOAD_DIR, [j]);
   d.justificatifs = d.justificatifs.filter((x) => x.id !== j.id);
   store.save(); res.json({ ok: true });
 });
@@ -345,5 +351,9 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(' Local  : http://localhost:' + PORT);
   console.log(' Compte : ' + (db.utilisateur ? db.utilisateur.identifiant : '(à créer au premier accès)'));
   console.log(' Sauvegarde : ' + sauvegarde.resume());
+  // Relevé seul : un reçu qu'aucun don ne désigne n'est jamais effacé sans décision (ticket #35).
+  let orphelins;
+  try { orphelins = justificatifs.orphelins(db, store.UPLOAD_DIR).length; } catch { orphelins = 'inconnu (dossier illisible)'; }
+  console.log(' Reçus orphelins : ' + orphelins);
   console.log('=================================================');
 });
