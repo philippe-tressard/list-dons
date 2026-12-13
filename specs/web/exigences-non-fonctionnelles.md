@@ -17,7 +17,7 @@
 - HTTPS via Caddy **`tls internal`** (TLS auto-signé, certificat racine à installer sur les appareils du foyer).
 - JWT en cookie **HttpOnly/Secure/SameSite=strict** ; hachage **bcrypt** ; rate limiting auth.
 - **CSP stricte** + headers `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, HSTS.
-- Validation serveur systématique (`prototype/lib/validation.js` : un validateur par entité, commun à la création et à l'édition ; types, longueurs, listes fermées partagées avec l'écran par `public/partage.js` ; montant lu strictement — au plus deux décimales, ni espace, ni signe, ni exposant — et calculé en entiers ; une requête refusée ne modifie rien, même en partie) ; protection **path traversal** sur les uploads ; secrets hors code (`.env`).
+- Validation serveur systématique (`prototype/lib/validation.js` : un validateur par entité, commun à la création et à l'édition ; types, longueurs, listes fermées partagées avec l'écran par `public/partage.js` ; montant lu strictement — au plus deux décimales, ni espace, ni signe, ni exposant — et calculé en entiers ; site web limité à http et https, avec le même contrôle pour le serveur et pour le lien affiché (`partage.lienWeb`) ; une requête refusée ne modifie rien, même en partie) ; protection **path traversal** sur les uploads ; secrets hors code (`.env`).
 - **Audit OWASP Top 10** avant release.
 
 ## Éco-conception
