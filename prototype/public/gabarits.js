@@ -23,13 +23,65 @@ const listePieces = (don, { prefixe = '', action = () => '' } = {}) => (don.just
   ? `<ul class="attach-list">${don.justificatifs.map((j) => `<li><a href="/api/justificatifs/${don.id}/${j.id}" target="_blank">${prefixe}${esc(j.nom)}</a>${action(j)}</li>`).join('')}</ul>`
   : '<p class="muted">Aucune pièce jointe.</p>');
 
-/** Une ligne de tableau [data-cle] ouvre sa fiche au clic, sauf sur un contrôle qu'elle contient. */
+/** Message d'erreur annoncé aux lecteurs d'écran (ticket #42). */
+const erreurHtml = (message) => `<div class="alert alert-error" role="alert">${esc(message)}</div>`;
+
+/** Une ligne de tableau [data-cle] ouvre sa fiche au clic, sauf sur un contrôle qu'elle contient,
+ *  et au clavier : elle prend le focus et s'ouvre par Entrée ou Espace (ticket #42). */
 function lignesCliquables(c, cle, liste, ouvrir) {
-  c.querySelectorAll(`tr[data-${cle}]`).forEach((tr) => tr.onclick = (e) => {
-    if (e.target.closest('a,button,select,input,label')) return;
+  c.querySelectorAll(`tr[data-${cle}]`).forEach((tr) => {
     const x = liste.find((o) => o.id === tr.dataset[cle]);
-    if (x) ouvrir(x);
+    if (!x) return;
+    tr.tabIndex = 0;
+    tr.onclick = (e) => { if (!e.target.closest('a,button,select,input,label')) ouvrir(x); };
+    tr.onkeydown = (e) => {
+      if (e.target !== tr || !['Enter', ' '].includes(e.key)) return;
+      e.preventDefault(); ouvrir(x);
+    };
   });
+}
+
+// Modale réutilisable : openModal(titre, htmlContenu) → renvoie l'élément .modal (avec .close câblé).
+// Dialogue (ticket #42) : rôle et titre annoncés, Échap ferme, Tab reste dans la modale, le focus
+// revient à l'élément qui l'a ouverte. Le défilement du fond est verrouillé (classe `modal-open`
+// sur <html>/<body>) : sans ça, sur mobile la page derrière peut continuer à défiler sous
+// l'overlay `position:fixed` (« ghosting » : texte superposé illisible). Aucune animation.
+let focusAvantModale = null;
+const FOCALISABLES = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]';
+function openModal(titre, innerHtml) {
+  // Une modale qui en remplace une autre garde l'élément d'origine pour le retour du focus.
+  if (!document.querySelector('.modal-backdrop')) focusAvantModale = document.activeElement;
+  retirerModale();
+  const back = document.createElement('div');
+  back.className = 'modal-backdrop';
+  back.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titre" tabindex="-1"><h2><span id="modal-titre">${esc(titre)}</span><button class="close" type="button" aria-label="Fermer">×</button></h2><div class="modal-body">${innerHtml}</div></div>`;
+  document.body.appendChild(back);
+  document.documentElement.classList.add('modal-open');
+  document.body.classList.add('modal-open');
+  const modale = back.querySelector('.modal');
+  back.querySelector('.close').onclick = closeModal;
+  back.onclick = (e) => { if (e.target === back) closeModal(); };
+  back.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...modale.querySelectorAll(FOCALISABLES)].filter((el) => el.offsetParent !== null);
+    if (!f.length) return;
+    const [premier, dernier] = [f[0], f[f.length - 1]];
+    if (e.shiftKey && (document.activeElement === premier || document.activeElement === modale)) { e.preventDefault(); dernier.focus(); }
+    else if (!e.shiftKey && document.activeElement === dernier) { e.preventDefault(); premier.focus(); }
+  });
+  modale.focus();
+  return modale;
+}
+function retirerModale() {
+  document.querySelectorAll('.modal-backdrop').forEach((m) => m.remove());
+  document.documentElement.classList.remove('modal-open');
+  document.body.classList.remove('modal-open');
+}
+function closeModal() {
+  retirerModale();
+  if (focusAvantModale?.isConnected) focusAvantModale.focus();
+  focusAvantModale = null;
 }
 
 // Site web d'un bénéficiaire : un lien seulement pour une adresse que partage.lienWeb accepte

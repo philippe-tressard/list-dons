@@ -7,7 +7,7 @@
 - Images optimisées (WebP/AVIF) + lazy-loading ; cache HTTP des assets statiques.
 
 ## Accessibilité
-- **WCAG 2.2 AA** : clavier, focus visible, ARIA, contrastes ≥ 4,5:1, `prefers-reduced-motion`, `prefers-color-scheme`.
+- **WCAG 2.2 AA** : clavier, focus visible, ARIA, contrastes ≥ 4,5:1, `prefers-reduced-motion`, `prefers-color-scheme`. Instanciation (`prototype/public/gabarits.js`) : une ligne de tableau s'ouvre aussi par Entrée ou Espace ; la modale est un dialogue (`role="dialog"`, titre annoncé, Échap, Tab gardé dedans, focus rendu à l'élément d'origine) ; toute erreur s'annonce (`role="alert"`, `erreurHtml`) ; tout libellé désigne son champ. Garde-fous : `test/accessibilite.test.js`, `test/contraste.test.js`.
 
 ## Compatibilité
 - Navigateurs récents (Chrome/Firefox/Edge 120+, Safari 16.4+). Responsive dès 320 px. Pas d'IE.
