@@ -25,6 +25,9 @@ const listePieces = (don, { prefixe = '', action = () => '' } = {}) => (don.just
 
 /** Message d'erreur annoncé aux lecteurs d'écran (ticket #42). */
 const erreurHtml = (message) => `<div class="alert alert-error" role="alert">${esc(message)}</div>`;
+// Exercice sans barème sourcé (ticket #59) : la route répond 422, l'écran l'affiche « non
+// estimable » au lieu d'échouer. Une session expirée ('auth') reste une erreur.
+const nonEstimable = (err) => { if (err.message === 'auth') throw err; return { refus: err.message }; };
 
 /** Une ligne de tableau [data-cle] ouvre sa fiche au clic, sauf sur un contrôle qu'elle contient,
  *  et au clavier : elle prend le focus et s'ouvre par Entrée ou Espace (ticket #42). */
