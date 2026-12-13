@@ -25,7 +25,7 @@ async function tabParams() {
   c.innerHTML = `
     <div class="card">
       <h2>Barèmes fiscaux par exercice</h2>
-      <p class="muted">Règles réellement appliquées à chacun de vos exercices. Une année sans barème propre hérite automatiquement du plus récent barème antérieur — jamais l'inverse : un changement de règle ne peut pas s'appliquer rétroactivement à un exercice déjà clos.</p>
+      <p class="muted">Règles réellement appliquées à chacun de vos exercices. Une année sans barème propre hérite automatiquement du plus récent barème antérieur — jamais l'inverse : un changement de règle ne peut pas s'appliquer rétroactivement à un exercice déjà clos. Chaque barème cite sa source officielle ; avant le premier barème sourcé (${baremes[0]?.premierMillesime ?? '—'}), aucune estimation n'est faite.</p>
       <table class="responsive"><thead><tr><th>Exercice</th><th>Intérêt général</th><th>Coluche</th><th>Partis politiques</th></tr></thead><tbody>${rows}</tbody></table>
       <p class="muted">Excédent des dons d’intérêt général et aux partis au-delà du plafond du revenu imposable : reportable sur ${baremes[0]?.reportAnnees ?? 5} ans sur votre déclaration officielle (non suivi automatiquement dans l'app — voir le tableau de bord de l'exercice concerné).</p>
     </div>

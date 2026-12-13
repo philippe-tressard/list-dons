@@ -24,6 +24,19 @@ const SOURCES = {
     url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F426',
     consulte: '2026-11-03',
   },
+  // Millésime 2024 (ticket #31) : doctrine administrative publiée pour l'imposition des revenus
+  // de 2024. Légifrance refusait la consultation automatisée le 13/12/2026 : la loi citée par le
+  // BOI (n° 2023-1322 du 29/12/2023, art. 15) n'a pas été relue dans le texte.
+  bofipTaux: {
+    texte: 'BOI-IR-RICI-250, § 20 (version en vigueur depuis le 12/09/2012) : réduction de 66 % des versements, dans la limite de 20 % du revenu imposable ; taux porté à 75 % pour les organismes d’aide aux personnes en difficulté',
+    url: 'https://bofip.impots.gouv.fr/bofip/5823-PGP.html',
+    consulte: '2026-12-13',
+  },
+  bofip2024: {
+    texte: 'BOI-IR-RICI-250-30, version en vigueur du 02/07/2024 au 15/07/2025 : § 30, plafond dérogatoire de 1 000 € du taux de 75 % pour l’imposition des revenus des années 2020 à 2026 (loi n° 2023-1322, art. 15) ; § 80, partis retenus dans la limite de 15 000 € par an et par foyer fiscal ; § 100, excédent reporté jusqu’à la cinquième année incluse (art. 200, 1 bis du CGI)',
+    url: 'https://bofip.impots.gouv.fr/bofip/5873-PGP.html/identifiant%3DBOI-IR-RICI-250-30-20240702',
+    consulte: '2026-12-13',
+  },
   spPartis: {
     texte: 'service-public.gouv.fr F427 (vérifiée le 15/04/2026) : partis, 66 % dans la limite de 20 % du revenu imposable ; 15 000 € par foyer ; excédent au-delà de 20 % reporté sur 5 ans, fraction au-delà de 15 000 € non reportable',
     url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F427',
@@ -36,6 +49,15 @@ const SOURCES = {
 // barème modifié ne doit jamais changer une autre année (isolation par année, specs §8.1,
 // éprouvée par fiscal.selftest.js). Divergence déclarée à la règle « zéro duplication ».
 const BAREMES = {
+  2024: {
+    regimes: {
+      ir_general: { libelle: 'Intérêt général (art. 200)', taux: 0.66, plafond: { type: 'pct_revenu', valeur: 0.20 }, case: '7UF', sources: ['bofipTaux'] },
+      ir_coluche: { libelle: 'Aide aux personnes en difficulté (75 %)', taux: 0.75, plafond: { type: 'montant', valeur: 100000 }, bascule: 'ir_general', case: '7UD', sources: ['bofipTaux', 'bofip2024'] },
+      ir_partis:  { libelle: 'Partis politiques', taux: 0.66, plafond: { type: 'montant', valeur: 1500000 }, case: '7UH', sources: ['bofip2024'] },
+    },
+    report_annees: 5,
+    report_sources: ['bofip2024'],
+  },
   2025: {
     regimes: {
       ir_general: { libelle: 'Intérêt général (art. 200)', taux: 0.66, plafond: { type: 'pct_revenu', valeur: 0.20 }, case: '7UF', sources: ['cgi200'] },
@@ -69,18 +91,30 @@ const CATEGORIES = [
   { code: 'ir_partis',  libelle: 'Parti politique (66 %)' },
 ];
 
-/** Année du barème réellement appliquée pour `annee` (héritage N <- N-1 : la plus récente <= annee). */
+// Premier millésime sourcé. Avant lui, AUCUN barème : le plus ancien ne s'applique jamais en
+// arrière, une année antérieure n'est pas estimée (ticket #31 — aucun chiffre non sourcé).
+const PREMIER_MILLESIME = Math.min(...Object.keys(BAREMES).map(Number));
+
+/**
+ * Année du barème réellement appliquée pour `annee` (héritage N <- N-1 : la plus récente
+ * <= annee) ; null si `annee` n'est pas une année entière ou précède le premier millésime.
+ */
 function anneeSourceBareme(annee) {
-  const annees = Object.keys(BAREMES).map(Number).sort((a, b) => a - b);
-  let choisi = annees[0];
-  for (const a of annees) if (a <= annee) choisi = a;
+  if (!Number.isInteger(annee) || annee < PREMIER_MILLESIME) return null;
+  let choisi = null;
+  for (const a of Object.keys(BAREMES).map(Number)) if (a <= annee && (choisi === null || a > choisi)) choisi = a;
   return choisi;
 }
 
-/** Résout le barème applicable à une année (héritage N <- N-1). */
+/** Résout le barème applicable à une année (héritage N <- N-1) ; null s'il n'y en a pas. */
 function baremePour(annee) {
-  return BAREMES[anneeSourceBareme(annee)];
+  const source = anneeSourceBareme(annee);
+  return source === null ? null : BAREMES[source];
 }
+
+/** Message unique d'une année sans barème sourcé (moteur, API). */
+const messageNonEstimable = (annee) =>
+  `Aucun barème fiscal sourcé pour ${annee} : pas d'estimation (premier millésime : ${PREMIER_MILLESIME}).`;
 
 const euros = (cents) => (cents / 100);
 
@@ -92,6 +126,7 @@ const euros = (cents) => (cents / 100);
  */
 function estimer(dons, revenuImposable, annee) {
   const bareme = baremePour(annee);
+  if (!bareme) throw Object.assign(new Error(messageNonEstimable(annee)), { code: 'ANNEE_NON_ESTIMABLE' });
   const sommes = { ir_general: 0, ir_coluche: 0, ir_partis: 0 };
   for (const d of dons) {
     const cat = sommes.hasOwnProperty(d.categorie) ? d.categorie : 'ir_general';
@@ -178,4 +213,4 @@ function estimer(dons, revenuImposable, annee) {
 
 // BAREMES exporté (référence, pas une copie) pour permettre à fiscal.selftest.js de vérifier
 // l'isolation par année sans dupliquer la logique de résolution ni toucher aux vraies données.
-module.exports = { estimer, baremePour, anneeSourceBareme, CATEGORIES, euros, BAREMES, SOURCES };
+module.exports = { estimer, baremePour, anneeSourceBareme, messageNonEstimable, PREMIER_MILLESIME, CATEGORIES, euros, BAREMES, SOURCES };
