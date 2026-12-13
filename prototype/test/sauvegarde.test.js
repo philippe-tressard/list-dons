@@ -138,7 +138,7 @@ const lire = async (srv, cookie) => (await fetch(srv.url + '/api/sauvegarde', { 
 test('la route dit l’état du dossier monté, à chaque lecture, et seulement à qui est connecté', async () => {
   const d = dossier();
   poserArchive(d, 'listdons-20261105-235758.tar.gz', 38 * 24);
-  const srv = await demarrer(base(), {}, { LISTDONS_BACKUP_DIR: d });
+  const srv = await demarrer(base(), {}, null, { env: { LISTDONS_BACKUP_DIR: d } });
   try {
     assert.strictEqual((await lire(srv)).status, 401, 'sans session');
     const cookie = await connecter(srv);
@@ -153,7 +153,7 @@ test('la route dit l’état du dossier monté, à chaque lecture, et seulement 
 });
 
 test('sans dossier de sauvegardes, la route répond « inconnue », pas une erreur', async () => {
-  const srv = await demarrer(base(), {}, { LISTDONS_BACKUP_DIR: '' });
+  const srv = await demarrer(base(), {}, null, { env: { LISTDONS_BACKUP_DIR: '' } });
   try {
     const r = await lire(srv, await connecter(srv));
     assert.strictEqual(r.status, 200);

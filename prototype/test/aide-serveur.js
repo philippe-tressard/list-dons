@@ -35,14 +35,16 @@ function portLibre() {
 
 /**
  * Démarre le serveur sur une base pré-remplie `db`, avec les reçus déjà stockés
- * `fichiers` ({ nom: contenu }) et les variables d'environnement `env` en plus ;
- * rend { url, dossier, journal, arreter }.
+ * `fichiers` ({ nom: contenu }) ; rend { url, dossier, journal, arreter }.
+ * `dossierExistant` : redémarre sur le dossier d'une instance arrêtée par
+ * arreter({ garderDossier: true }) — `db` vaut alors null, la base est celle laissée.
+ * `options.env` : variables d'environnement en plus pour ce serveur.
  */
-async function demarrer(db, fichiers = {}, env = {}) {
-  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'listdons-test-'));
-  fs.mkdirSync(path.join(dossier, 'uploads'));
+async function demarrer(db, fichiers = {}, dossierExistant = null, { env = {} } = {}) {
+  const dossier = dossierExistant || fs.mkdtempSync(path.join(os.tmpdir(), 'listdons-test-'));
+  fs.mkdirSync(path.join(dossier, 'uploads'), { recursive: true });
   for (const [nom, contenu] of Object.entries(fichiers)) fs.writeFileSync(path.join(dossier, 'uploads', nom), contenu);
-  fs.writeFileSync(path.join(dossier, 'db.json'), JSON.stringify(db));
+  if (db) fs.writeFileSync(path.join(dossier, 'db.json'), JSON.stringify(db));
   const port = await portLibre();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, ...env, PORT: String(port), LISTDONS_DATA_DIR: dossier },
@@ -60,7 +62,10 @@ async function demarrer(db, fichiers = {}, env = {}) {
     url,
     dossier,
     journal: () => journal,
-    arreter: () => { proc.kill(); fs.rmSync(dossier, { recursive: true, force: true }); },
+    arreter: ({ garderDossier = false } = {}) => {
+      proc.kill();
+      if (!garderDossier) fs.rmSync(dossier, { recursive: true, force: true });
+    },
   };
 }
 
