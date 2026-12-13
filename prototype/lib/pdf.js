@@ -14,10 +14,10 @@ const path = require('path');
 const PDFDocument = require('pdfkit');
 const { PDFDocument: PDFLib, StandardFonts, rgb } = require('pdf-lib');
 const justificatifs = require('./justificatifs');
+const { fmtEuros, AVERTISSEMENT } = require('../public/partage');
 
 const COL = { primary: '#1E3A5F', muted: '#5A6070', text: '#1A1A2E', border: '#E2DED6', bg: '#F2EFE9', white: '#FFFFFF' };
 const RGB = { primary: rgb(0x1E / 255, 0x3A / 255, 0x5F / 255), muted: rgb(0x5A / 255, 0x60 / 255, 0x70 / 255), text: rgb(0x1A / 255, 0x1A / 255, 0x2E / 255) };
-const fmtEuros = (cents) => (cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const ROW_H = 20;
 
 // Ramène une chaîne à l'imprimable WinAnsi des polices standard pdf-lib (sinon drawText jette).
@@ -85,6 +85,16 @@ function ligneTotal(doc, { left, bottomLimit, colonnes, y, entete, labelSpan, la
 }
 
 // ---- Passe 1 : rapport principal (pdfkit) → Buffer -------------------------
+/** Lignes de la synthèse d'une estimation : taux et cases viennent du moteur, jamais écrits ici (ticket #38). */
+function lignesEstimation(estimation) {
+  return [
+    `Total donné : ${fmtEuros(estimation.totalDonne)}`,
+    `Réduction estimée : ${fmtEuros(estimation.reductionTotale)}`,
+    estimation.plafond20 != null && `Plafond ${estimation.plafondPct20} % du revenu : ${fmtEuros(estimation.baseEligible20)} / ${fmtEuros(estimation.plafond20)}`,
+    estimation.reportable > 0 && `Excédent reportable (${estimation.reportAnnees} ans) : ${fmtEuros(estimation.reportable)}`,
+  ].filter(Boolean);
+}
+
 function construireRapport({ annee, identifiant, dons, estimation, pjs }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 50 });
@@ -104,10 +114,7 @@ function construireRapport({ annee, identifiant, dons, estimation, pjs }) {
     doc.fontSize(13).fillColor(COL.primary).text("Estimation de la réduction d'impôt");
     doc.moveDown(0.3);
     doc.fontSize(11).fillColor(COL.text);
-    doc.text(`Total donné : ${fmtEuros(estimation.totalDonne)}`);
-    doc.text(`Réduction estimée : ${fmtEuros(estimation.reductionTotale)}`);
-    if (estimation.plafond20 != null) doc.text(`Plafond 20 % du revenu : ${fmtEuros(estimation.baseEligible20)} / ${fmtEuros(estimation.plafond20)}`);
-    if (estimation.reportable > 0) doc.text(`Excédent reportable (${estimation.reportAnnees} ans) : ${fmtEuros(estimation.reportable)}`);
+    lignesEstimation(estimation).forEach((l) => doc.text(l));
     doc.moveDown(1);
 
     const caseParCategorie = {};
@@ -193,10 +200,7 @@ function construireRapport({ annee, identifiant, dons, estimation, pjs }) {
     }
 
     if (doc.y > bottomLimit - 20) doc.addPage();
-    doc.fontSize(8).fillColor(COL.muted).text(
-      'Estimation indicative — ne remplace pas votre déclaration officielle ni un conseil fiscal.',
-      left, doc.y, { width: contentW, align: 'center' }
-    );
+    doc.fontSize(8).fillColor(COL.muted).text(AVERTISSEMENT, left, doc.y, { width: contentW, align: 'center' });
     doc.end();
   });
 }
@@ -285,4 +289,4 @@ async function genererRecapitulatif(res, { annee, identifiant, dons, estimation,
   res.end(final);
 }
 
-module.exports = { genererRecapitulatif };
+module.exports = { genererRecapitulatif, lignesEstimation };

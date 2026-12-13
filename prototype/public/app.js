@@ -18,15 +18,11 @@ async function api(method, path, body, isForm) {
   if (!r.ok) throw new Error(data.error || 'Erreur');
   return data;
 }
-const fmt = (c) => (c / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 // Masquage des montants saisis (dons, revenu) et de tout ce qui en est calculé (réduction,
 // cases, plafond…) en mode démo — aucune valeur factice, juste caché. N'affecte pas les
 // constantes du barème (plafonds légaux Coluche/partis), qui ne sont pas des données
-// personnelles : ces affichages continuent d'utiliser fmt() directement.
-const fmtDemo = (c) => (state.demo ? '*****' : fmt(c));
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const catLabel = (code) => (state.cats.find((c) => c.code === code) || {}).libelle || code;
-const { MOYENS, SUIVI } = window.partage; // listes fermées, écrites une fois (public/partage.js)
+// personnelles : ces affichages continuent d'utiliser fmtEuros() directement.
+const fmtDemo = (c) => (state.demo ? '*****' : fmtEuros(c));
 
 // Re-rendu de l'onglet courant (après enregistrement dans une modale).
 function refreshCurrent() { if (state.tab === 'benef') tabBenef(); else if (state.tab === 'params') tabParams(); else tabDashboard(); }
@@ -112,7 +108,7 @@ async function vueDemo({ est, dons, benefs, rappel, tousLesDons, ex }) {
 async function render() {
   const s = await api('GET', '/session');
   if (!s.authenticated) return renderAuth(s);
-  state.cats = await api('GET', '/categories'); state.version = s.version;
+  state.version = s.version;
   await renderMain();
 }
 
@@ -208,6 +204,7 @@ function renderReset(s) {
 async function renderMain() {
   const exercices = await api('GET', '/exercices');
   if (!exercices.find((e) => e.annee === state.year) && exercices.length) state.year = exercices[0].annee;
+  state.cats = await api('GET', '/categories?annee=' + state.year);
   const years = [...new Set([...exercices.map((e) => e.annee), state.year])].sort((a, b) => b - a);
   const anneeCourante = new Date().getFullYear();
   app.innerHTML = `
@@ -229,7 +226,7 @@ async function renderMain() {
     </nav>
     <div id="bandeau-sauvegarde" class="bandeau"></div>
     <main id="content"></main>
-    <p class="disclaimer">Estimation indicative — ne remplace pas votre déclaration officielle ni un conseil fiscal.</p>
+    <p class="disclaimer">${AVERTISSEMENT}</p>
     <footer class="app-footer">
       © ${anneeCourante} List-dons &nbsp;·&nbsp; v${esc(state.version || '')} &nbsp;·&nbsp; Licence MIT &nbsp;·&nbsp; <a href="/mentions-legales">Mentions légales</a>
     </footer>`;
@@ -251,10 +248,10 @@ async function renderMain() {
 
 // Plafond du revenu imposable (dons « intérêt général ») : jauge si le revenu est renseigné,
 // sinon une saisie rapide contextuelle (seul endroit de l'app où le renseigner — inutile de le
-// dupliquer dans Paramètres). Taux affiché dynamiquement (est.plafondPct20) : jamais « 20 % » en
+// dupliquer dans Paramètres). Taux affiché dynamiquement (est.plafondPct20) : jamais de taux écrit en
 // dur, pour rester correct si le taux légal venait à changer sur une année future.
 function blocPlafond20(est, ex) {
-  const pctLabel = est.plafondPct20 != null ? est.plafondPct20 : 20;
+  const pctLabel = est.plafondPct20;
   const formulaire = (valeurEuros) => `
     <div class="row" style="align-items:flex-end;margin:.5rem 0">
       <div><label>Revenu imposable du foyer (€) <span class="muted">— pour anticiper le plafond de ${pctLabel} %</span></label><input id="revenuInline" type="number" step="1" min="0" value="${valeurEuros ?? ''}" placeholder="facultatif" /></div>
@@ -269,11 +266,11 @@ function blocPlafond20(est, ex) {
     const cls = pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok';
     return `
       <p style="margin:.5rem 0 .2rem">
-        <strong>Plafond ${pctLabel} % du revenu</strong> (dons d’intérêt général et aux partis, base ${fmt(est.baseEligible20)} / plafond ${fmt(est.plafond20)}) — <span class="muted">${pct} %</span>
+        <strong>Plafond ${pctLabel} % du revenu</strong> (dons d’intérêt général et aux partis, base ${fmtEuros(est.baseEligible20)} / plafond ${fmtEuros(est.plafond20)}) — <span class="muted">${pct} %</span>
         <button type="button" class="btn-link" id="editrevenu" title="Modifier le revenu imposable">✏️</button>
       </p>
       <div class="progress"><div class="progress-bar ${cls}" style="width:${Math.min(pct, 100)}%"></div></div>
-      ${pct >= 100 ? `<p class="muted">Plafond dépassé de ${fmt(est.baseEligible20 - est.plafond20)} — reportable sur votre déclaration (${est.reportAnnees} ans), à suivre hors app.</p>` : ''}
+      ${pct >= 100 ? `<p class="muted">Plafond dépassé de ${fmtEuros(est.baseEligible20 - est.plafond20)} — reportable sur votre déclaration (${est.reportAnnees} ans), à suivre hors app.</p>` : ''}
       <div id="revenuEditWrap" class="hidden">${formulaire(ex.revenuImposable / 100)}</div>`;
   }
   if (state.demo) return '<p class="muted">🕶️ Saisie du revenu imposable désactivée en mode démo.</p>';
@@ -298,7 +295,7 @@ async function tabDashboard() {
   const anneesNonRenouvelees = Object.keys(nonRenouveles).map(Number).sort((a, b) => b - a);
   const totalNonRenouveles = anneesNonRenouvelees.reduce((s, a) => s + nonRenouveles[a].length, 0);
   const casesHtml = Object.entries(est.cases).filter(([, v]) => v > 0)
-    .map(([k, v]) => `<span class="badge badge-${k.slice(1).toLowerCase()}">${k} : ${fmtDemo(v)}</span>`).join(' ') || '<span class="muted">—</span>';
+    .map(([k, v]) => badgeCase(k, `${k} : ${fmtDemo(v)}`)).join(' ') || VIDE;
   const pdfBtn = state.demo
     ? '<span class="btn btn-sm btn-outline" style="opacity:.5;cursor:not-allowed" title="Désactivé en mode démo (le PDF contient toujours les données réelles)">📄 PDF récapitulatif</span>'
     : `<a class="btn btn-sm btn-outline" href="/api/exercices/${state.year}/pdf" target="_blank" rel="noopener">📄 PDF récapitulatif</a>`;
@@ -326,8 +323,8 @@ async function tabDashboard() {
           <td data-label="Montant">${fmtDemo(d.montant)}</td>
           <td data-label="N-1" class="muted" title="Montant versé à ce bénéficiaire en ${state.year - 1}">${montantN1Par[d.beneficiaireId] ? fmtDemo(montantN1Par[d.beneficiaireId]) : '—'}</td>
           <td data-label="Case">${caseBadge(d.beneficiaire?.categorie)}</td>
-          <td data-label="N° reçu">${d.numeroRecu ? esc(d.numeroRecu) : '<span class="muted">—</span>'}</td>
-          <td data-label="PJ">${d.justificatifs.length ? '📎 ' + d.justificatifs.length : '<span class="muted">—</span>'}</td>
+          <td data-label="N° reçu">${ouVide(d.numeroRecu)}</td>
+          <td data-label="PJ">${ouVide(d.justificatifs.length, (n) => '📎 ' + n)}</td>
         </tr>`).join('')}
       </tbody></table>${state.demo ? '' : '<p class="muted hint-click">Touchez un don pour voir le détail complet et le modifier.</p>'}` : '<p class="muted">Aucun don. Utilisez « ＋ Ajouter un don ».</p>'}
       ${totalNonRenouveles ? `
@@ -362,11 +359,7 @@ async function tabDashboard() {
     const btnEditRev = $('#editrevenu');
     if (btnEditRev) btnEditRev.onclick = () => $('#revenuEditWrap').classList.toggle('hidden');
     $('#adddon').onclick = () => donModal(null, benefs);
-    c.querySelectorAll('tr[data-don]').forEach((tr) => tr.onclick = (e) => {
-      if (e.target.closest('a,button,select,input,label')) return;
-      const don = dons.find((d) => d.id === tr.dataset.don);
-      if (don) donDetail(don, benefs, montantN1Par[don.beneficiaireId]);
-    });
+    lignesCliquables(c, 'don', dons, (don) => donDetail(don, benefs, montantN1Par[don.beneficiaireId]));
   }
 }
 
@@ -376,18 +369,16 @@ function donDetail(don, benefs, montantN1) {
   const lignes = [
     ['Bénéficiaire', esc(b.nom || '?') + (don.recurrentId ? ' 🔁 <span class="muted">(don récurrent)</span>' : '')],
     ['Catégorie fiscale', `${esc(catLabel(b.categorie))} ${caseBadge(b.categorie)}`],
-    ['Montant', fmt(don.montant)],
+    ['Montant', fmtEuros(don.montant)],
     ['Date de versement', esc(don.date)],
     ['Moyen de paiement', esc(don.moyen || '—')],
-    ['N° de reçu fiscal', don.numeroRecu ? esc(don.numeroRecu) : '<span class="muted">—</span>'],
-    montantN1 ? [`Versé à ce bénéficiaire en ${state.year - 1}`, fmt(montantN1)] : null,
-    ['Note / raison', don.note ? esc(don.note) : '<span class="muted">—</span>'],
+    ['N° de reçu fiscal', ouVide(don.numeroRecu)],
+    montantN1 ? [`Versé à ce bénéficiaire en ${state.year - 1}`, fmtEuros(montantN1)] : null,
+    ['Note / raison', ouVide(don.note)],
   ].filter(Boolean);
-  const attach = don.justificatifs.length
-    ? `<ul class="attach-list">${don.justificatifs.map((j) => `<li><a href="/api/justificatifs/${don.id}/${j.id}" target="_blank">📎 ${esc(j.nom)}</a></li>`).join('')}</ul>`
-    : '<p class="muted">Aucune pièce jointe.</p>';
+  const attach = listePieces(don, { prefixe: '📎 ' });
   const m = openModal('Détail du don', `
-    <dl class="detail-list">${lignes.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${listeDetail(lignes)}
     <h3 class="detail-h3">Reçu fiscal / pièces jointes</h3>${attach}
     <div class="form-actions">
       <button class="btn btn-sm btn-danger-outline" id="dd_del">🗑️ Supprimer</button>
@@ -407,7 +398,7 @@ function donDetail(don, benefs, montantN1) {
 function donModal(don, benefs) {
   const isEdit = !!don;
   const d = don || {};
-  const optCat = state.cats.map((c) => `<option value="${c.code}">${esc(c.libelle)}</option>`).join('');
+  const optCat = optionsCat();
   const optMoyen = MOYENS.map((o) => `<option ${o === d.moyen ? 'selected' : ''}>${o}</option>`).join('');
   const body = `
     <div id="donerr"></div>
@@ -491,9 +482,7 @@ function donModal(don, benefs) {
 
 // Gestion des pièces jointes d'un don dans une modale d'édition (liste + ajout + suppression).
 function wireAttachments(m, don) {
-  const attachHtml = () => don.justificatifs.length
-    ? `<ul class="attach-list">${don.justificatifs.map((j) => `<li><a href="/api/justificatifs/${don.id}/${j.id}" target="_blank">${esc(j.nom)}</a><button type="button" class="btn-danger" data-rmj="${j.id}">🗑️</button></li>`).join('')}</ul>`
-    : '<p class="muted">Aucune pièce jointe.</p>';
+  const attachHtml = () => listePieces(don, { action: (j) => `<button type="button" class="btn-danger" data-rmj="${j.id}">🗑️</button>` });
   const refresh = async () => {
     const fresh = (await api('GET', '/dons?annee=' + state.year)).find((x) => x.id === don.id);
     don.justificatifs = fresh ? fresh.justificatifs : [];
@@ -562,7 +551,7 @@ function graphiqueHistorique(tousLesDons) {
       const h = v * scale;
       const y = MT + H - yOffset - h;
       yOffset += h;
-      return `<rect x="${x}" y="${y}" width="${BARW}" height="${h}" fill="${couleurBenef(bi)}"><title>${esc(nomParBenef[id])} — ${an} — ${fmt(v)}</title></rect>`;
+      return `<rect x="${x}" y="${y}" width="${BARW}" height="${h}" fill="${couleurBenef(bi)}"><title>${esc(nomParBenef[id])} — ${an} — ${fmtEuros(v)}</title></rect>`;
     }).join('');
     return segments + `<text x="${x + BARW / 2}" y="${MT + H + 20}" text-anchor="middle" class="chart-label">${an}</text>`;
   }).join('');
@@ -570,19 +559,15 @@ function graphiqueHistorique(tousLesDons) {
   const grille = [0, 0.5, 1].map((f) => {
     const y = MT + H - H * f;
     return `<line x1="${ML - 8}" y1="${y}" x2="${svgW}" y2="${y}" class="chart-grid" />
-      <text x="${ML - 12}" y="${y + 4}" text-anchor="end" class="chart-label">${fmt(Math.round(maxTotal * f))}</text>`;
+      <text x="${ML - 12}" y="${y + 4}" text-anchor="end" class="chart-label">${fmtEuros(Math.round(maxTotal * f))}</text>`;
   }).join('');
 
   const legendeItems = ordre.slice(0, 10);
   const reste = ordre.length - legendeItems.length;
-  const legende = legendeItems.map((id, i) => `<span class="chart-legend-item"><i style="background:${couleurBenef(i)}"></i>${esc(nomParBenef[id])} <span class="muted">(${fmt(totalParBenef[id])})</span></span>`).join('')
+  const legende = legendeItems.map((id, i) => `<span class="chart-legend-item"><i style="background:${couleurBenef(i)}"></i>${esc(nomParBenef[id])} <span class="muted">(${fmtEuros(totalParBenef[id])})</span></span>`).join('')
     + (reste > 0 ? `<span class="chart-legend-item muted">+ ${reste} autre${reste > 1 ? 's' : ''}</span>` : '');
 
   return `<div class="chart-scroll"><svg viewBox="0 0 ${svgW} ${svgH}" class="chart-svg">${grille}${barres}</svg></div><div class="chart-legend">${legende}</div>`;
-}
-function caseBadge(cat) {
-  const map = { ir_general: ['7UF', 'uf'], ir_coluche: ['7UD', 'ud'], ir_partis: ['7UH', 'uh'] };
-  const m = map[cat] || map.ir_general; return `<span class="badge badge-${m[1]}">${m[0]}</span>`;
 }
 // Notation affective du bénéficiaire (indicateurSuivi), rendue en badge plutôt qu'en texte brut.
 function suiviBadge(code) {
@@ -604,7 +589,7 @@ async function tabBenef() {
         ${benefs.map((b) => `<tr class="${state.demo ? '' : 'clickable-row'}" data-benef="${b.id}">
           <td data-label="Nom">${esc(b.nom)}${b.archive ? ' <span class="muted">(archivé)</span>' : ''}</td>
           <td data-label="Catégorie">${esc(catLabel(b.categorie))}</td>
-          <td data-label="SIREN/RNA">${esc(b.identifiant) || '<span class="muted">—</span>'}</td>
+          <td data-label="SIREN/RNA">${ouVide(b.identifiant)}</td>
           <td data-label="Contact">${contactCell(b)}</td>
           <td data-label="Suivi">${suiviBadge(b.indicateurSuivi)}</td>
         </tr>`).join('')}
@@ -612,11 +597,7 @@ async function tabBenef() {
     </div>`;
   if (!state.demo) {
     $('#addbenef').onclick = () => benefModal(null);
-    c.querySelectorAll('tr[data-benef]').forEach((tr) => tr.onclick = (e) => {
-      if (e.target.closest('a,button,select,input,label')) return;
-      const b = benefs.find((x) => x.id === tr.dataset.benef);
-      if (b) benefDetail(b);
-    });
+    lignesCliquables(c, 'benef', benefs, benefDetail);
   }
 }
 function contactCell(b) {
@@ -625,25 +606,25 @@ function contactCell(b) {
   if (b.email) parts.push(`<a href="mailto:${esc(b.email)}">✉️</a>`);
   if (b.telephone) parts.push(`<span title="${esc(b.telephone)}">📞</span>`);
   if (b.adresse) parts.push(`<span title="${esc(b.adresse)}">📍</span>`);
-  return parts.length ? parts.join(' ') : '<span class="muted">—</span>';
+  return parts.join(' ') || VIDE;
 }
 
 // ---------- Détail d'un bénéficiaire (lecture seule + action Éditer) ----------
 function benefDetail(b) {
   const lignes = [
     ['Catégorie fiscale', `${esc(catLabel(b.categorie))} ${caseBadge(b.categorie)}`],
-    ['SIREN / RNA', b.identifiant ? esc(b.identifiant) : '<span class="muted">—</span>'],
+    ['SIREN / RNA', ouVide(b.identifiant)],
     ['Habilité à délivrer des reçus', b.habiliteRecu ? 'Oui' : 'Non'],
-    ['Adresse', b.adresse ? esc(b.adresse) : '<span class="muted">—</span>'],
-    ['Téléphone', b.telephone ? `<a href="tel:${esc(b.telephone)}">${esc(b.telephone)}</a>` : '<span class="muted">—</span>'],
-    ['Site web', b.siteWeb ? `<a href="${esc(b.siteWeb)}" target="_blank" rel="noopener">${esc(b.siteWeb)}</a>` : '<span class="muted">—</span>'],
-    ['Email', b.email ? `<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : '<span class="muted">—</span>'],
-    ['Notes', b.notes ? esc(b.notes) : '<span class="muted">—</span>'],
+    ['Adresse', ouVide(b.adresse)],
+    ['Téléphone', ouVide(b.telephone, (t) => `<a href="tel:${esc(t)}">${esc(t)}</a>`)],
+    ['Site web', ouVide(b.siteWeb, (u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`)],
+    ['Email', ouVide(b.email, (m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`)],
+    ['Notes', ouVide(b.notes)],
     ['Statut', b.archive ? 'Archivé' : 'Actif'],
   ];
   const m = openModal(b.nom, `
     <div class="detail-suivi">${suiviBadge(b.indicateurSuivi)}</div>
-    <dl class="detail-list">${lignes.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${listeDetail(lignes)}
     <div class="form-actions"><button class="btn btn-sm btn-primary" id="bd_edit">✏️ Éditer</button></div>`);
   m.querySelector('#bd_edit').onclick = () => benefModal(b);
 }
@@ -652,7 +633,7 @@ function benefDetail(b) {
 function benefModal(benef) {
   const isEdit = !!benef;
   const b = benef || {};
-  const optCat = state.cats.map((c) => `<option value="${c.code}" ${c.code === b.categorie ? 'selected' : ''}>${esc(c.libelle)}</option>`).join('');
+  const optCat = optionsCat(b.categorie);
   const optSuivi = Object.entries(SUIVI).map(([code, s]) => `<option value="${code}" ${(b.indicateurSuivi || 'neutre') === code ? 'selected' : ''}>${s.icon} ${s.label}</option>`).join('');
   const body = `
     <div id="beneferr"></div>

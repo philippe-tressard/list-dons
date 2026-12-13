@@ -89,7 +89,8 @@ const anneeEnRequete = ({ facultative = false } = {}) => (req, res, next) => {
   poserAnnee(req.query.annee, req, res, next);
 };
 function exigerBareme(req, res, next) {
-  if (!fiscal.baremePour(req.annee)) return refuser(res, 422, fiscal.messageNonEstimable(req.annee));
+  const refus = fiscal.refusEstimation(req.annee);
+  if (refus) return refuser(res, 422, refus.message);
   next();
 }
 /** Refus d'une année d'exercice à créer (exercice, dons récurrents), ou null si elle convient. */
@@ -99,7 +100,9 @@ function refusAnneeACreer(annee) {
   return null;
 }
 
-api.get('/categories', (req, res) => res.json(fiscal.CATEGORIES));
+// Taux et case 2042 de l'année demandée (ticket #38) : l'écran ne les écrit jamais. Sans année
+// (écran d'avant la 0.2.7, encore ouvert), celle du jour.
+api.get('/categories', anneeEnRequete({ facultative: true }), (req, res) => res.json(fiscal.categories(req.annee ?? dates.anneeDeDate(dates.aujourdhui()))));
 
 // Barème résolu pour une année (avec héritage N ← N-1) — récap des règles par exercice.
 api.get('/baremes/:annee', exigerBareme, (req, res) => {
@@ -284,21 +287,11 @@ api.get('/exercices/:annee/pdf', exigerBareme, async (req, res) => {
 // Comparatif N-1 (bénéficiaires de l'année précédente)
 api.get('/rappel-n1', anneeEnRequete(), (req, res) => {
   const db = store.get();
-  const annee = req.annee;
-  const totalPar = (an) => {
-    const m = {};
-    for (const d of db.dons.filter((x) => x.annee === an)) m[d.beneficiaireId] = (m[d.beneficiaireId] || 0) + d.montant;
-    return m;
-  };
-  const n1 = totalPar(annee - 1), n = totalPar(annee);
-  const ids = new Set([...Object.keys(n1), ...Object.keys(n)]);
-  const lignes = [...ids].map((id) => {
-    const b = benefDe(db, id);
-    const mN1 = n1[id] || 0, mN = n[id] || 0;
-    let statut = 'reconduit'; if (!mN1) statut = 'nouveau'; else if (!mN) statut = 'non_renouvele';
-    return { beneficiaire: b, montantN1: mN1, montantN: mN, statut };
-  }).filter((l) => l.beneficiaire);
-  res.json(lignes);
+  // Montant versé en N-1 par bénéficiaire. « Non renouvelé » se calcule à l'écran seul, sur
+  // toutes les années (groupesNonRenouveles) : le serveur n'en garde pas de copie (ticket #38).
+  const n1 = {};
+  for (const d of db.dons.filter((x) => x.annee === req.annee - 1)) n1[d.beneficiaireId] = (n1[d.beneficiaireId] || 0) + d.montant;
+  res.json(Object.entries(n1).map(([id, montantN1]) => ({ beneficiaire: benefDe(db, id), montantN1 })).filter((l) => l.beneficiaire));
 });
 
 // État de la sauvegarde (ticket #43) : relu à chaque demande, jamais gardé en mémoire —
