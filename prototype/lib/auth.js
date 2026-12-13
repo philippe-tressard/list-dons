@@ -39,6 +39,15 @@ function lireSecret(dossier) {
   return secret;
 }
 
+// Les champs de compte sont du texte : une autre valeur est une requête invalide (400), jamais
+// une exception qui finirait en 500 (claude-config#777).
+const CHAMPS_TEXTE = ['identifiant', 'password', 'code'];
+function exigerTexte(req, res, next) {
+  const corps = req.body || {};
+  if (CHAMPS_TEXTE.some((c) => corps[c] !== undefined && typeof corps[c] !== 'string')) return res.status(400).json({ error: 'Requête invalide.' });
+  next();
+}
+
 const empreinte = (jeton) => crypto.createHash('sha256').update(jeton).digest('hex');
 const generationDe = (utilisateur) => utilisateur.generation || 0;
 
@@ -106,7 +115,7 @@ function creerAuth({ store, version }) {
     res.json(Object.fromEntries(CLES_SESSION_PUBLIQUE.map((cle) => [cle, vue[cle]])));
   });
 
-  routeur.post('/setup', (req, res) => {
+  routeur.post('/setup', exigerTexte, (req, res) => {
     const db = store.get();
     if (db.utilisateur) return res.status(400).json({ error: 'Un compte existe déjà' });
     const { identifiant, password } = req.body || {};
@@ -117,7 +126,7 @@ function creerAuth({ store, version }) {
     res.json({ ok: true });
   });
 
-  routeur.post('/login', limiter, (req, res) => {
+  routeur.post('/login', limiter, exigerTexte, (req, res) => {
     const u = store.get().utilisateur;
     const { identifiant, password } = req.body || {};
     if (!u || u.identifiant !== String(identifiant || '').trim() || !bcrypt.compareSync(password || '', u.hash)) {
@@ -136,7 +145,7 @@ function creerAuth({ store, version }) {
   // prouve la légitimité. Réponses non énumérantes (ne révèlent jamais si le compte existe).
   let codeReset = null; // { code, expiration, essais }
 
-  routeur.post('/forgot', limiter, (req, res) => {
+  routeur.post('/forgot', limiter, exigerTexte, (req, res) => {
     noterEssai(req);
     const u = store.get().utilisateur;
     const email = String((req.body || {}).identifiant || '').trim();
@@ -153,7 +162,7 @@ function creerAuth({ store, version }) {
     res.json({ ok: true, message: "Si ce compte existe, un code à usage unique a été inscrit dans le journal du serveur." });
   });
 
-  routeur.post('/reset', limiter, (req, res) => {
+  routeur.post('/reset', limiter, exigerTexte, (req, res) => {
     const u = store.get().utilisateur;
     const { identifiant, code, password } = req.body || {};
     const email = String(identifiant || '').trim();

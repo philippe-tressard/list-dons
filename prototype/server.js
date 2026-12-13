@@ -39,7 +39,8 @@ app.use((req, res, next) => {
 // defParamCharset utf8 : les navigateurs envoient le nom de fichier en UTF-8 ; le défaut
 // latin1 de multer le stockait mal décodé (« reÃ§u »), d'où un U+0080 qui a cassé le PDF le
 // 19/07/2026 (journal 3.4). Test : test/justificatifs.test.js.
-const upload = multer({ dest: store.UPLOAD_DIR, defParamCharset: 'utf8', limits: { fileSize: 15 * 1024 * 1024 } });
+const RECU_MAX_MO = 15;
+const upload = multer({ dest: store.UPLOAD_DIR, defParamCharset: 'utf8', limits: { fileSize: RECU_MAX_MO * 1024 * 1024 } });
 // Montant € → centimes (entier ≥ 0) ; renvoie null si invalide (jamais de NaN en base).
 function montantCents(v) {
   const n = parseFloat(String(v).replace(',', '.'));
@@ -287,6 +288,22 @@ app.get('/mentions-legales', (req, res) => {
   res.type('html').send(html);
 });
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+
+// Gestionnaire d'erreurs FINAL, le seul : le client reçoit un message, jamais la pile ni un
+// chemin du serveur ; le détail va au journal (claude-config#777). Il couvre le JSON illisible
+// (body-parser, 4xx) et les refus de multer (fichier trop gros : 413).
+// Garde-fou : test/erreurs.test.js.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err instanceof multer.MulterError) {
+    return err.code === 'LIMIT_FILE_SIZE'
+      ? res.status(413).json({ error: `Fichier trop volumineux (${RECU_MAX_MO} Mo maximum).` })
+      : res.status(400).json({ error: 'Envoi de fichier invalide.' });
+  }
+  const statut = Number.isInteger(err.status) && err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (statut === 500) console.error(err);
+  res.status(statut).json({ error: statut === 500 ? 'Erreur interne du serveur.' : 'Requête invalide.' });
+});
 
 const PORT = process.env.PORT || 8080;
 app.listen(PORT, '0.0.0.0', () => {
