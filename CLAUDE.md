@@ -63,6 +63,12 @@ Mono-nœud : `restart: unless-stopped` + sauvegarde quotidienne (base + reçus) 
 redondance de `standards/09-livraison-et-mep.md` ne s'appliquent donc pas ; la
 sauvegarde testée et le post-check **P7** (le correctif est-il observable ?), si.
 
+La sauvegarde se constate, elle ne se suppose pas : `bash deploy/backup-listdons.sh
+--verifier` sur le nœud (dernière archive de moins de 26 h, relue par `tar`). Le script
+de déploiement le lance en fin de course ; **personne n'est prévenu entre deux
+déploiements**, List-dons n'ayant aucun canal d'alerte — du 05/11 au 13/12/2026, 39 nuits
+sans archive n'ont rien déclenché (ticket #28). Le cron lance le script par `bash`.
+
 ### Anti-complexité
 
 `specs/architecture/principes-code.md` : modularité par domaine
