@@ -51,8 +51,8 @@ app/
 ## 6. Garde-fous (vérifiables en CI)
 
 - Lint/format JS (si adopté) : style et pièges détectés automatiquement.
-- **Fonctions et fichiers courts** : si une fonction dépasse ~50 lignes ou fait plusieurs choses, la découper.
-- **Pas de duplication** : une revue signale tout copier-coller (viser un détecteur de duplication).
+- **Fonctions et fichiers courts** : si une fonction dépasse ~50 lignes ou fait plusieurs choses, la découper. **Contrôlé en CI** (job « Tenue », `scripts/tenue.js`) : aucun fichier de code au-delà de 500 lignes ; l'existant qui dépasse a un plafond qui ne monte jamais et se baisse dès qu'il maigrit. Le même job refuse `parseFloat`, un taux fiscal écrit hors de `lib/fiscal.js`, un `docker … prune` sans filtre de projet, et une route qu'aucun test n'appelle.
+- **Pas de duplication** : une revue signale tout copier-coller (viser un détecteur de duplication — pas encore en CI, comme le lint).
 - **Tests de non-régression** comme filet : le moteur fiscal a des **fixtures** (ex. exercice 2025, §6.7) qui figent les résultats attendus.
 - **Revue orientée simplicité** : toute PR répond à « est-ce plus simple / mieux factorisé qu'avant ? ». Sinon, on refactorise.
 

@@ -92,6 +92,19 @@ jobs:
       - name: Aucune identité hors de scripts/identites-fictives.json
         run: node scripts/verifier-donnees-fictives.js
 
+  tenue:
+    name: Tenue (taille des fichiers, motifs interdits, routes testées)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Autotest du contrôle (chaque règle mord)
+        run: node scripts/tenue.js --autotest
+      - name: Fichiers sous 500 lignes ou sous leur plafond, ni parseFloat ni prune sans filtre, chaque route testée
+        run: node scripts/tenue.js
+
   outillage:
     name: Outillage (hook pre-commit, rapport d'environnement, modes, sauvegarde)
     runs-on: ubuntu-latest

@@ -50,3 +50,13 @@ test('un reçu envoyé vers un don inexistant est refusé (404) sans rester sur 
   assert.strictEqual(r.status, 404);
   assert.deepStrictEqual(stockes(), avant);
 });
+
+test('retirer une pièce efface son fichier et la retire du don, qui reste', async () => {
+  const r = await fetch(srv.url + '/api/dons/d-garde/justificatifs/j3', { method: 'DELETE', headers: { cookie } });
+  assert.strictEqual(r.status, 200);
+  assert.ok(!stockes().includes('f-3'), 'fichier de la pièce effacé');
+  const dons = await (await fetch(srv.url + '/api/dons', { headers: { cookie } })).json();
+  assert.deepStrictEqual(dons.find((d) => d.id === 'd-garde')?.justificatifs, []);
+  const inconnue = await fetch(srv.url + '/api/dons/d-garde/justificatifs/j3', { method: 'DELETE', headers: { cookie } });
+  assert.strictEqual(inconnue.status, 404);
+});
