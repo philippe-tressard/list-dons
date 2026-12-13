@@ -85,7 +85,7 @@ fiscal.BAREMES[2099] = {
   regimes: {
     ir_general: { libelle: 'TEST ISOLATION', taux: 0.50, plafond: { type: 'pct_revenu', valeur: 0.10 }, case: '7UF' },
     ir_coluche: { libelle: 'TEST ISOLATION', taux: 0.75, plafond: { type: 'montant', valeur: 200000 }, bascule: 'ir_general', case: '7UD' },
-    ir_partis: { libelle: 'TEST ISOLATION', taux: 0.66, plafond: { type: 'montant', valeur: 1500000 }, case: '7UH' },
+    ir_partis: { libelle: 'TEST ISOLATION', taux: 0.66, plafond: { type: 'montant', valeur: 1500000 }, case: '7ZZ' },
   },
   report_annees: 5,
 };
@@ -105,6 +105,26 @@ try {
   assert.strictEqual(fiscal.anneeSourceBareme(2026), 2026, '2026 doit être résolu depuis sa source 2026');
   assert.strictEqual(fiscal.anneeSourceBareme(2099), 2099, '2099 doit être résolu depuis sa propre source 2099');
   ok('Isolation par année (2026 intact, 2099 isolé, 2100 hérite de 2099)');
+
+  // Ticket #38 : l'écran lit taux et cases dans le barème, jamais en dur.
+  const cats2099 = Object.fromEntries(fiscal.categories(2099).map((c) => [c.code, c]));
+  assert.match(cats2099.ir_general.libelle, /\(50 %\)$/, 'le taux affiché d’une catégorie vient du barème de l’année');
+  assert.strictEqual(cats2099.ir_partis.case, '7ZZ', 'la case d’une catégorie vient du barème de l’année');
+  assert.deepStrictEqual(fiscal.categories(2026).map((c) => [c.libelle, c.case]), [
+    ['Intérêt général / utilité publique (66 %)', '7UF'], ['Personnes en difficulté « Coluche » (75 %)', '7UD'], ['Parti politique (66 %)', '7UH'],
+  ], 'libellés et cases 2026 identiques à ceux affichés avant le ticket #38');
+  assert.ok(fiscal.categories(fiscal.PREMIER_MILLESIME - 1).every((c) => !c.case && !/%/.test(c.libelle)), 'sans barème : libellé seul, ni taux ni case');
+  ok('Catégories : taux et case lus dans le barème de l’année (ticket #38)');
+
+  // Ticket #36 : bascule et plafond.type sont lus — un barème que le moteur ne sait pas calculer est refusé.
+  const coluche = fiscal.BAREMES[2099].regimes.ir_coluche;
+  coluche.bascule = 'ir_partis';
+  assert.throws(() => fiscal.estimer(donsTest, 500000, 2099), (e) => e.code === 'BAREME_NON_PRIS_EN_CHARGE', 'bascule changée : refus, jamais un calcul faux');
+  coluche.bascule = 'ir_general';
+  fiscal.BAREMES[2099].regimes.ir_general.plafond.type = 'montant';
+  assert.throws(() => fiscal.estimer(donsTest, 500000, 2099), (e) => e.code === 'BAREME_NON_PRIS_EN_CHARGE', 'plafond.type changé : refus');
+  fiscal.BAREMES[2099].regimes.ir_general.plafond.type = 'pct_revenu';
+  ok('Barème : bascule et type de plafond lus par le moteur, forme inconnue refusée (ticket #36)');
 } finally {
   delete fiscal.BAREMES[2099]; // nettoyage systématique, même en cas d'échec d'assertion
 }

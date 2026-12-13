@@ -52,7 +52,7 @@ const BAREMES = {
   2024: {
     regimes: {
       ir_general: { libelle: 'Intérêt général (art. 200)', taux: 0.66, plafond: { type: 'pct_revenu', valeur: 0.20 }, case: '7UF', sources: ['bofipTaux'] },
-      ir_coluche: { libelle: 'Aide aux personnes en difficulté (75 %)', taux: 0.75, plafond: { type: 'montant', valeur: 100000 }, bascule: 'ir_general', case: '7UD', sources: ['bofipTaux', 'bofip2024'] },
+      ir_coluche: { libelle: 'Aide aux personnes en difficulté', taux: 0.75, plafond: { type: 'montant', valeur: 100000 }, bascule: 'ir_general', case: '7UD', sources: ['bofipTaux', 'bofip2024'] },
       ir_partis:  { libelle: 'Partis politiques', taux: 0.66, plafond: { type: 'montant', valeur: 1500000 }, case: '7UH', sources: ['bofip2024'] },
     },
     report_annees: 5,
@@ -64,7 +64,7 @@ const BAREMES = {
       // 1 000 € et non 2 000 € : le relèvement ne vaut que pour les dons effectués à compter du
       // 14/10/2025, et la répartition d'une même année entre les deux plafonds n'est pas
       // documentée. Principe de prudence : l'estimation sous-estime (le surplus bascule à 66 %).
-      ir_coluche: { libelle: 'Aide aux personnes en difficulté (75 %)', taux: 0.75, plafond: { type: 'montant', valeur: 100000 }, bascule: 'ir_general', case: '7UD', sources: ['bofipColuche', 'spDons'] },
+      ir_coluche: { libelle: 'Aide aux personnes en difficulté', taux: 0.75, plafond: { type: 'montant', valeur: 100000 }, bascule: 'ir_general', case: '7UD', sources: ['bofipColuche', 'spDons'] },
       // Dans la limite de 20 % du revenu (avec ir_general) ET de 15 000 € par foyer.
       ir_partis:  { libelle: 'Partis politiques', taux: 0.66, plafond: { type: 'montant', valeur: 1500000 }, case: '7UH', sources: ['cgi200', 'spPartis'] },
     },
@@ -75,7 +75,7 @@ const BAREMES = {
     regimes: {
       ir_general: { libelle: 'Intérêt général (art. 200)', taux: 0.66, plafond: { type: 'pct_revenu', valeur: 0.20 }, case: '7UF', sources: ['cgi200'] },
       // Tout l'exercice 2026 est postérieur au 14/10/2025 : plafond de 2 000 €.
-      ir_coluche: { libelle: 'Aide aux personnes en difficulté (75 %)', taux: 0.75, plafond: { type: 'montant', valeur: 200000 }, bascule: 'ir_general', case: '7UD', sources: ['cgi200', 'bofipColuche', 'spDons'] },
+      ir_coluche: { libelle: 'Aide aux personnes en difficulté', taux: 0.75, plafond: { type: 'montant', valeur: 200000 }, bascule: 'ir_general', case: '7UD', sources: ['cgi200', 'bofipColuche', 'spDons'] },
       ir_partis:  { libelle: 'Partis politiques', taux: 0.66, plafond: { type: 'montant', valeur: 1500000 }, case: '7UH', sources: ['cgi200', 'spPartis'] },
     },
     report_annees: 5,
@@ -85,10 +85,12 @@ const BAREMES = {
   // modifie l'art. 200. Cf. specs §6.
 };
 
+// Catégories fiscales d'un bénéficiaire, indépendantes de l'année (codes validés à l'écriture).
+// Le taux et la case 2042 se lisent dans le barème de l'année : categories(annee) (ticket #38).
 const CATEGORIES = [
-  { code: 'ir_general', libelle: 'Intérêt général / utilité publique (66 %)' },
-  { code: 'ir_coluche', libelle: 'Personnes en difficulté « Coluche » (75 %)' },
-  { code: 'ir_partis',  libelle: 'Parti politique (66 %)' },
+  { code: 'ir_general', libelle: 'Intérêt général / utilité publique' },
+  { code: 'ir_coluche', libelle: 'Personnes en difficulté « Coluche »' },
+  { code: 'ir_partis',  libelle: 'Parti politique' },
 ];
 
 // Premier millésime sourcé. Avant lui, AUCUN barème : le plus ancien ne s'applique jamais en
@@ -116,7 +118,35 @@ function baremePour(annee) {
 const messageNonEstimable = (annee) =>
   `Aucun barème fiscal sourcé pour ${annee} : pas d'estimation (premier millésime : ${PREMIER_MILLESIME}).`;
 
-const euros = (cents) => (cents / 100);
+/** Catégories d'une année, chacune avec le taux (dans son libellé) et la case 2042 de son barème ;
+ *  sans barème (année avant le premier millésime), libellé seul. */
+function categories(annee) {
+  const regimes = baremePour(annee)?.regimes || {};
+  return CATEGORIES.map((c) => {
+    const r = regimes[c.code];
+    return r ? { ...c, libelle: `${c.libelle} (${Math.round(r.taux * 100)} %)`, case: r.case } : { ...c };
+  });
+}
+
+// Forme de barème que estimer() sait calculer (ticket #36) : bascule et type de plafond sont
+// lus ici. Un barème futur d'une autre forme est refusé plutôt que calculé faux.
+const FORME = {
+  ir_general: { type: 'pct_revenu', bascule: undefined },
+  ir_coluche: { type: 'montant', bascule: 'ir_general' },
+  ir_partis: { type: 'montant', bascule: undefined },
+};
+
+/** Raison pour laquelle l'année ne s'estime pas (pas de barème sourcé, ou barème d'une forme
+ *  non prise en charge), ou null. Message et code uniques, pour le moteur et les routes. */
+function refusEstimation(annee) {
+  const bareme = baremePour(annee);
+  if (!bareme) return { code: 'ANNEE_NON_ESTIMABLE', message: messageNonEstimable(annee) };
+  const ecart = Object.entries(FORME).find(([code, f]) => {
+    const r = bareme.regimes[code];
+    return !r || r.plafond?.type !== f.type || r.bascule !== f.bascule;
+  });
+  return ecart ? { code: 'BAREME_NON_PRIS_EN_CHARGE', message: `Barème ${annee} d'une forme que le moteur ne sait pas calculer (régime ${ecart[0]}) : pas d'estimation.` } : null;
+}
 
 /**
  * Estime la réduction d'impôt pour un ensemble de dons d'une année.
@@ -125,8 +155,9 @@ const euros = (cents) => (cents / 100);
  * @param {number} annee
  */
 function estimer(dons, revenuImposable, annee) {
+  const refus = refusEstimation(annee);
+  if (refus) throw Object.assign(new Error(refus.message), { code: refus.code });
   const bareme = baremePour(annee);
-  if (!bareme) throw Object.assign(new Error(messageNonEstimable(annee)), { code: 'ANNEE_NON_ESTIMABLE' });
   const sommes = { ir_general: 0, ir_coluche: 0, ir_partis: 0 };
   for (const d of dons) {
     const cat = sommes.hasOwnProperty(d.categorie) ? d.categorie : 'ir_general';
@@ -201,16 +232,9 @@ function estimer(dons, revenuImposable, annee) {
     plafondPct20: Math.round(gGen.plafond.valeur * 100),
     // Base soumise à la limite de 20 % : intérêt général (surplus Coluche compris) + partis.
     baseEligible20: baseGeneral + basePartis,
-    // versions € pour l'affichage
-    _euros: {
-      totalDonne: euros(totalDonne),
-      reductionTotale: euros(reductionTotale),
-      reportable: euros(reportable),
-    },
-    avertissement: 'Estimation indicative — ne remplace pas votre déclaration ni un conseil fiscal.',
   };
 }
 
 // BAREMES exporté (référence, pas une copie) pour permettre à fiscal.selftest.js de vérifier
 // l'isolation par année sans dupliquer la logique de résolution ni toucher aux vraies données.
-module.exports = { estimer, baremePour, anneeSourceBareme, messageNonEstimable, PREMIER_MILLESIME, CATEGORIES, euros, BAREMES, SOURCES };
+module.exports = { estimer, baremePour, anneeSourceBareme, messageNonEstimable, refusEstimation, PREMIER_MILLESIME, CATEGORIES, categories, BAREMES, SOURCES };

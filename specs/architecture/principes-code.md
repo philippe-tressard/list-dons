@@ -14,7 +14,7 @@
 - **Une règle, un seul endroit.** Aucune règle métier dupliquée.
 - **Le barème fiscal est une donnée, jamais du code** : zéro `if annee == 2025` / `if catégorie == …`. Le moteur lit le barème (§6). Ajouter un cas = une ligne de données.
 - **Composants front réutilisables** : un seul composant par motif (carte expansible, pill, badge, champ de formulaire, sélecteur de bénéficiaire, tableau de synthèse). **Interdiction du copier-coller** de balisage/CSS entre pages.
-- **Fonctions utilitaires partagées** : formatage des montants, des dates, calcul de réduction — centralisés, jamais réécrits.
+- **Fonctions utilitaires partagées** : formatage des montants, des dates, calcul de réduction — centralisés, jamais réécrits. Ce que l'écran et le serveur partagent vit dans `prototype/public/partage.js` (servi tel quel, requis par Node) ; taux et cases 2042 ne s'écrivent que dans le moteur (`lib/fiscal.js`), l'écran et le PDF les lisent (ticket #38).
 - Règle pratique : **la 2ᵉ occurrence d'un motif déclenche sa factorisation** (rule of three au plus tard à la 3ᵉ).
 
 ## 3. Modularité (couplage faible, cohésion forte)
