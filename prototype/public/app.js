@@ -26,7 +26,7 @@ const fmt = (c) => (c / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2,
 const fmtDemo = (c) => (state.demo ? '*****' : fmt(c));
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const catLabel = (code) => (state.cats.find((c) => c.code === code) || {}).libelle || code;
-const MOYENS = ['CB', 'Virement', 'Chèque', 'Prélèvement', 'Espèces'];
+const { MOYENS, SUIVI } = window.partage; // listes fermées, écrites une fois (public/partage.js)
 
 // Re-rendu de l'onglet courant (après enregistrement dans une modale).
 function refreshCurrent() { if (state.tab === 'benef') tabBenef(); else if (state.tab === 'params') tabParams(); else tabDashboard(); }
@@ -585,12 +585,6 @@ function caseBadge(cat) {
   const m = map[cat] || map.ir_general; return `<span class="badge badge-${m[1]}">${m[0]}</span>`;
 }
 // Notation affective du bénéficiaire (indicateurSuivi), rendue en badge plutôt qu'en texte brut.
-const SUIVI = {
-  confiance: { icon: '💚', label: 'De confiance', cls: 'suivi-confiance' },
-  neutre: { icon: '🤍', label: 'Neutre', cls: 'suivi-neutre' },
-  surveiller: { icon: '🧡', label: 'À surveiller', cls: 'suivi-surveiller' },
-  eviter: { icon: '💔', label: 'À éviter', cls: 'suivi-eviter' },
-};
 function suiviBadge(code) {
   const s = SUIVI[code] || SUIVI.neutre;
   return `<span class="pill suivi-badge ${s.cls}">${s.icon} ${s.label}</span>`;
