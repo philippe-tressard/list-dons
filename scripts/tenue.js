@@ -27,7 +27,7 @@ const RACINE = path.join(__dirname, '..');
 const LIMITE = 500;
 // Fichier → plafond (sa taille le jour où il a été déclaré). Ne monte jamais.
 const PLAFONDS = {
-  'prototype/public/app.js': 664, // découpe au fil des lots (#33)
+  'prototype/public/app.js': 553, // découpe au fil des lots (#33)
 };
 // Route « MÉTHODE /chemin » → raison. Vérifiée dans les deux sens.
 const SANS_TEST = {};

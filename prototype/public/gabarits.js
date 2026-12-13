@@ -93,3 +93,10 @@ function lienSite(valeur, contenu) {
   const href = lienWeb(valeur);
   return href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${contenu}</a>` : contenu;
 }
+
+// Notation affective du bénéficiaire (indicateurSuivi), rendue en badge plutôt qu'en texte brut
+// (tableau de bord, référentiel, fiche).
+function suiviBadge(code) {
+  const s = SUIVI[code] || SUIVI.neutre;
+  return `<span class="pill suivi-badge ${s.cls}">${s.icon} ${s.label}</span>`;
+}

@@ -73,7 +73,7 @@ test('après les refus, rien n’a bougé — même pas à moitié', async () =>
 });
 
 test('ce que l’écran envoie passe toujours', async () => {
-  // Formulaires de app.js : don (création et édition), bénéficiaire (création rapide, complète, édition), revenu.
+  // Formulaires de l'écran (app.js, onglet-beneficiaires.js) : don (création et édition), bénéficiaire (création rapide, complète, édition), revenu.
   const commun = { beneficiaireId: 'b1', date: '2025-05-02', montant: '25.50', moyen: 'Virement', numeroRecu: 'R-1', note: 'Raison' };
   assert.strictEqual((await ecrire('POST', '/dons', commun)).status, 200);
   assert.strictEqual((await ecrire('PATCH', '/dons/d1', { ...commun, montant: '50.00' })).status, 200);
