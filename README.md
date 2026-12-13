@@ -54,7 +54,7 @@ Chaque contribution passe par la CI ([`.github/workflows/ci.yml`](.github/workfl
 
 | Contrôle | Ce qu'il refuse |
 |---|---|
-| Moteur fiscal | une évolution qui change le résultat de la fixture 2025 (105,60 €) ou applique un barème à une autre année |
+| Moteur fiscal | une évolution qui change le résultat de la fixture 2025 (105,60 €), applique un barème à une autre année, ou estime une année antérieure au premier millésime sourcé |
 | Application | une régression du téléversement des reçus (nom accentué, taille, session, type contrôlé par les octets de tête) ou du récapitulatif PDF, une réponse de session qui servirait sans connexion une clé non déclarée, des routes de compte sans limitation commune, un jeton accepté après réinitialisation ou déconnexion, une erreur qui rendrait une pile ou un chemin du serveur, une entrée mal typée qui finirait en 500, un fichier de données lisible d'un autre compte que le sien, un cookie de session `Secure` en HTTP (connexion impossible sur le réseau local), un état de la sauvegarde affiché qui ne serait plus celui que rend `deploy/backup-listdons.sh --verifier` (seuil, motif des archives, dossier illisible) ou qui se tairait sur un cas imprévu, et toute dépendance de production à vulnérabilité **high** ou **critical** (`npm audit`) |
 | Image de production | une image qui embarquerait le seed de démonstration ou les tests, ou qui ne tournerait pas en `NODE_ENV=production` |
 | Licences | un fichier sans licence déclarée (`reuse lint`, [`REUSE.toml`](REUSE.toml)), une dépendance à licence inconnue ou non admise, un inventaire [`prototype/LICENCES-DEPENDANCES.md`](prototype/LICENCES-DEPENDANCES.md) pas à jour |

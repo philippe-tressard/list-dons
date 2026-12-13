@@ -65,22 +65,50 @@ app.use('/api', auth.routeur);
 const api = express.Router();
 api.use(auth.requireAuth);
 
+// Année d'exercice : quatre chiffres, sinon 400. Lue en un seul endroit pour toutes les routes
+// qui la portent, en paramètre (`:annee`) ou en requête (`?annee=`), et posée dans req.annee.
+// Une année sans barème sourcé ne s'estime pas (422) et ne se crée pas — jamais calculée avec
+// le barème d'une autre année (ticket #31). Garde-fou : test/annees.test.js.
+const anneeDe = (v) => (/^\d{4}$/.test(String(v ?? '')) ? Number(v) : null);
+const ANNEE_INVALIDE = { error: 'Année invalide' };
+function poserAnnee(valeur, req, res, next) {
+  req.annee = anneeDe(valeur);
+  if (req.annee === null) return res.status(400).json(ANNEE_INVALIDE);
+  next();
+}
+api.param('annee', (req, res, next, valeur) => poserAnnee(valeur, req, res, next));
+const anneeEnRequete = ({ facultative = false } = {}) => (req, res, next) => {
+  if (facultative && req.query.annee === undefined) { req.annee = null; return next(); }
+  poserAnnee(req.query.annee, req, res, next);
+};
+function exigerBareme(req, res, next) {
+  if (!fiscal.baremePour(req.annee)) return res.status(422).json({ error: fiscal.messageNonEstimable(req.annee) });
+  next();
+}
+/** Refus d'une année d'exercice à créer (exercice, dons récurrents), ou null si elle convient. */
+function refusAnneeACreer(annee) {
+  if (annee === null || annee > 2100) return ANNEE_INVALIDE;
+  if (!fiscal.baremePour(annee)) return { error: fiscal.messageNonEstimable(annee) };
+  return null;
+}
+
 api.get('/categories', (req, res) => res.json(fiscal.CATEGORIES));
 
 // Barème résolu pour une année (avec héritage N ← N-1) — récap des règles par exercice.
-api.get('/baremes/:annee', (req, res) => {
-  const annee = parseInt(req.params.annee, 10);
+api.get('/baremes/:annee', exigerBareme, (req, res) => {
+  const annee = req.annee;
   const source = fiscal.anneeSourceBareme(annee);
   const b = fiscal.baremePour(annee);
-  res.json({ annee, source, regimes: b.regimes, reportAnnees: b.report_annees });
+  res.json({ annee, source, premierMillesime: fiscal.PREMIER_MILLESIME, regimes: b.regimes, reportAnnees: b.report_annees });
 });
 
 // Exercices
 api.get('/exercices', (req, res) => res.json(store.get().exercices.sort((a, b) => b.annee - a.annee)));
 api.post('/exercices', (req, res) => {
   const db = store.get();
-  const annee = parseInt(req.body.annee, 10);
-  if (!annee || annee < 2000 || annee > 2100) return res.status(400).json({ error: 'Année invalide' });
+  const annee = anneeDe(req.body.annee);
+  const refus = refusAnneeACreer(annee);
+  if (refus) return res.status(400).json(refus);
   if (db.exercices.find((e) => e.annee === annee)) return res.status(400).json({ error: 'Exercice déjà existant' });
   let revenu = null;
   if (req.body.revenuImposable) { revenu = montantCents(req.body.revenuImposable); if (revenu === null) return res.status(400).json({ error: 'Revenu imposable invalide' }); }
@@ -89,7 +117,7 @@ api.post('/exercices', (req, res) => {
 });
 api.patch('/exercices/:annee', (req, res) => {
   const db = store.get();
-  const ex = db.exercices.find((e) => e.annee === parseInt(req.params.annee, 10));
+  const ex = db.exercices.find((e) => e.annee === req.annee);
   if (!ex) return res.status(404).json({ error: 'Introuvable' });
   if ('revenuImposable' in req.body) {
     if (req.body.revenuImposable) { const r = montantCents(req.body.revenuImposable); if (r === null) return res.status(400).json({ error: 'Revenu imposable invalide' }); ex.revenuImposable = r; }
@@ -126,9 +154,9 @@ api.post('/beneficiaires/:id/appreciations', (req, res) => {
 
 // Dons
 function catDe(db, beneficiaireId) { return db.beneficiaires.find((b) => b.id === beneficiaireId)?.categorie || 'ir_general'; }
-api.get('/dons', (req, res) => {
+api.get('/dons', anneeEnRequete({ facultative: true }), (req, res) => {
   const db = store.get();
-  const annee = req.query.annee ? parseInt(req.query.annee, 10) : null;
+  const annee = req.annee;
   const dons = db.dons.filter((d) => annee === null || d.annee === annee).sort((a, b) => (a.date < b.date ? 1 : -1))
     .map((d) => ({ ...d, beneficiaire: db.beneficiaires.find((b) => b.id === d.beneficiaireId) || null }));
   res.json(dons);
@@ -174,8 +202,9 @@ api.post('/recurrents', (req, res) => {
   const cents = montantCents(montant);
   if (cents === null || cents <= 0) return res.status(400).json({ error: 'Montant invalide' });
   if (!db.beneficiaires.find((b) => b.id === beneficiaireId)) return res.status(400).json({ error: 'Bénéficiaire inconnu' });
-  const anneeInt = parseInt(annee, 10);
-  if (!anneeInt || anneeInt < 2000 || anneeInt > 2100) return res.status(400).json({ error: 'Année invalide' });
+  const anneeInt = anneeDe(annee);
+  const refus = refusAnneeACreer(anneeInt);
+  if (refus) return res.status(400).json(refus);
   const rec = { id: store.uid(), beneficiaireId, montant: cents, frequence, dateDebut, dateFin: null, moyen: moyen || 'Prélèvement', note: note || '', statut: 'actif' };
   db.recurrents.push(rec);
   const pas = { mensuel: 1, trimestriel: 3, annuel: 12 }[frequence] || 1;
@@ -236,18 +265,18 @@ api.delete('/dons/:donId/justificatifs/:jId', (req, res) => {
 });
 
 // Estimation
-api.get('/estimation', (req, res) => {
+api.get('/estimation', anneeEnRequete(), exigerBareme, (req, res) => {
   const db = store.get();
-  const annee = parseInt(req.query.annee, 10);
+  const annee = req.annee;
   const ex = db.exercices.find((e) => e.annee === annee);
   const dons = db.dons.filter((d) => d.annee === annee).map((d) => ({ montant: d.montant, categorie: catDe(db, d.beneficiaireId) }));
   res.json(fiscal.estimer(dons, ex?.revenuImposable || null, annee));
 });
 
 // Récapitulatif fiscal annuel en PDF (aide à la déclaration)
-api.get('/exercices/:annee/pdf', async (req, res) => {
+api.get('/exercices/:annee/pdf', exigerBareme, async (req, res) => {
   const db = store.get();
-  const annee = parseInt(req.params.annee, 10);
+  const annee = req.annee;
   const ex = db.exercices.find((e) => e.annee === annee);
   const dons = db.dons.filter((d) => d.annee === annee).sort((a, b) => (a.date < b.date ? -1 : 1))
     .map((d) => ({ ...d, beneficiaire: db.beneficiaires.find((b) => b.id === d.beneficiaireId) || null }));
@@ -261,9 +290,9 @@ api.get('/exercices/:annee/pdf', async (req, res) => {
 });
 
 // Comparatif N-1 (bénéficiaires de l'année précédente)
-api.get('/rappel-n1', (req, res) => {
+api.get('/rappel-n1', anneeEnRequete(), (req, res) => {
   const db = store.get();
-  const annee = parseInt(req.query.annee, 10);
+  const annee = req.annee;
   const totalPar = (an) => {
     const m = {};
     for (const d of db.dons.filter((x) => x.annee === an)) m[d.beneficiaireId] = (m[d.beneficiaireId] || 0) + d.montant;
