@@ -9,7 +9,10 @@
     "Parti Gamma": "bénéficiaire fictif de l'exemple fiscal 2025"
   },
   "fichiers": {
-    "ancien.pdf": "nom d'un reçu fictif stocké avant le contrôle de type (prototype/test/justificatifs.test.js)"
+    "ancien.pdf": "nom d'un reçu fictif stocké avant le contrôle de type (prototype/test/justificatifs.test.js)",
+    "recu.pdf": "nom d'un reçu fictif dont le nom contredit le contenu (prototype/test/recapitulatif.test.js)",
+    "photo.png": "nom d'un reçu fictif dont le nom contredit le contenu (prototype/test/recapitulatif.test.js)",
+    "perdu.pdf": "nom d'un reçu fictif illisible (prototype/test/recapitulatif.test.js)"
   },
   "personnes": {},
   "dossiers": {},

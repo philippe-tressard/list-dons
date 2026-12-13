@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
 const { PDFDocument: PDFLib, StandardFonts, rgb } = require('pdf-lib');
+const justificatifs = require('./justificatifs');
 
 const COL = { primary: '#1E3A5F', muted: '#5A6070', text: '#1A1A2E', border: '#E2DED6', bg: '#F2EFE9', white: '#FFFFFF' };
 const RGB = { primary: rgb(0x1E / 255, 0x3A / 255, 0x5F / 255), muted: rgb(0x5A / 255, 0x60 / 255, 0x70 / 255), text: rgb(0x1A / 255, 0x1A / 255, 0x2E / 255) };
@@ -38,13 +39,6 @@ function winsafe(s) {
   }
   return out;
 }
-function typeCourt(j) {
-  const m = /\.([a-z0-9]+)$/i.exec(j.nom || '');
-  if (m) return m[1].toUpperCase();
-  return /pdf/i.test(j.type || '') ? 'PDF' : (/image/i.test(j.type || '') ? 'IMG' : '—');
-}
-function estImage(j) { return /^image\//.test(j.type || '') || /\.(jpe?g|png)$/i.test(j.nom || ''); }
-function estPdf(j) { return /pdf/i.test(j.type || '') || /\.pdf$/i.test(j.nom || ''); }
 
 // Tableau générique paginé : en-tête répétée sur chaque page, lignes zébrées.
 // Option `detailLignes` (tableau parallèle) : une ligne de détail pleine largeur, discrète,
@@ -91,7 +85,7 @@ function ligneTotal(doc, { left, bottomLimit, colonnes, y, entete, labelSpan, la
 }
 
 // ---- Passe 1 : rapport principal (pdfkit) → Buffer -------------------------
-function construireRapport({ annee, identifiant, dons, estimation }) {
+function construireRapport({ annee, identifiant, dons, estimation, pjs }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 50 });
     const chunks = [];
@@ -182,8 +176,6 @@ function construireRapport({ annee, identifiant, dons, estimation }) {
     }
 
     // 3) Sommaire des pièces jointes (les reçus eux-mêmes sont annexés en passe 2)
-    const pjs = [];
-    dons.forEach((d) => (d.justificatifs || []).forEach((j) => pjs.push({ don: d, j })));
     if (pjs.length) {
       if (doc.y > bottomLimit - 90) doc.addPage();
       doc.fontSize(13).fillColor(COL.primary).text(`Pièces jointes (${pjs.length})`);
@@ -196,7 +188,7 @@ function construireRapport({ annee, identifiant, dons, estimation }) {
       ];
       dessinerTableau(doc, {
         left, bottomLimit, colonnes: COLS_PJ, startY: doc.y,
-        lignes: pjs.map((p, i) => [String(i + 1), p.don.date, p.don.beneficiaire?.nom || '?', fmtEuros(p.don.montant), p.don.numeroRecu || '—', typeCourt(p.j)]),
+        lignes: pjs.map((p, i) => [String(i + 1), p.don.date, p.don.beneficiaire?.nom || '?', fmtEuros(p.don.montant), p.don.numeroRecu || '—', p.famille?.libelle || '—']),
       });
     }
 
@@ -227,14 +219,14 @@ async function annexerJustificatifs(rapportBuf, pjs, uploadDir) {
   };
 
   for (let i = 0; i < pjs.length; i++) {
-    const { don, j } = pjs[i];
+    const { don, j, famille } = pjs[i];
     const chemin = path.join(uploadDir, j.fichier);
     const titre = `Pièce jointe n°${i + 1} — ${don.beneficiaire?.nom || '?'} (${don.date})`;
     const sous = `${j.nom}${don.numeroRecu ? ' — reçu ' + don.numeroRecu : ''}`;
     // Une pièce jointe défaillante ne doit jamais casser tout le récapitulatif.
     try {
       const dispo = fs.existsSync(chemin);
-      if (dispo && estPdf(j)) {
+      if (famille?.famille === 'pdf') {
         const { p } = pageGarde(titre, sous + '  ·  document PDF importé ci-après');
         try {
           const src = await PDFLib.load(fs.readFileSync(chemin), { ignoreEncryption: true });
@@ -243,12 +235,13 @@ async function annexerJustificatifs(rapportBuf, pjs, uploadDir) {
         } catch {
           p.drawText("(PDF illisible - reportez-vous au fichier d'origine.)", { x: MARGIN, y: p.getSize().height - MARGIN - 44, size: 10, font, color: RGB.muted });
         }
-      } else if (dispo && estImage(j)) {
+      } else if (famille) {
         const { p, y, width } = pageGarde(titre, sous);
         try {
-          const bytes = fs.readFileSync(chemin);
-          const isPng = /\.png$/i.test(j.nom || '') || /png/i.test(j.type || '');
-          const img = isPng ? await out.embedPng(bytes) : await out.embedJpg(bytes);
+          // Copie dans un tableau à soi : un petit fichier est lu dans le pool de Node (décalage
+          // non nul), et embedJpg lit le tampon sous-jacent depuis l'octet 0 (« SOI not found »).
+          const bytes = new Uint8Array(fs.readFileSync(chemin));
+          const img = famille.famille === 'png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
           const maxW = width - 2 * MARGIN, maxH = y - MARGIN;
           const scale = Math.min(maxW / img.width, maxH / img.height, 1);
           const w = img.width * scale, h = img.height * scale;
@@ -276,9 +269,11 @@ async function annexerJustificatifs(rapportBuf, pjs, uploadDir) {
  * @param {{annee:number, identifiant:string, dons:Array, estimation:object, uploadDir:string}} data
  */
 async function genererRecapitulatif(res, { annee, identifiant, dons, estimation, uploadDir }) {
-  const rapport = await construireRapport({ annee, identifiant, dons, estimation });
+  // Famille de chaque reçu lue une fois, dans ses octets, par la seule porte qui décide du
+  // type (lib/justificatifs.js, ticket #32) : sommaire et annexe disent la même chose.
   const pjs = [];
-  dons.forEach((d) => (d.justificatifs || []).forEach((j) => pjs.push({ don: d, j })));
+  dons.forEach((d) => (d.justificatifs || []).forEach((j) => pjs.push({ don: d, j, famille: justificatifs.familleDuFichier(path.join(uploadDir, j.fichier)) })));
+  const rapport = await construireRapport({ annee, identifiant, dons, estimation, pjs });
 
   // On construit le buffer FINAL (fusion comprise) AVANT de poser le moindre en-tête :
   // ainsi, si la fusion échoue, aucune en-tête n'est envoyée et l'appelant renvoie un 500 propre

@@ -9,11 +9,12 @@
  */
 const fs = require('fs');
 
-// Liste blanche : type → signature (octets de tête). Rien d'autre n'est admis.
+// Liste blanche : type → famille (ce qu'en fait le récapitulatif PDF) et signature (octets de
+// tête). Rien d'autre n'est admis.
 const TYPES_ADMIS = [
-  { type: 'application/pdf', signature: Buffer.from('%PDF-', 'latin1') },
-  { type: 'image/jpeg', signature: Buffer.from([0xff, 0xd8, 0xff]) },
-  { type: 'image/png', signature: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) },
+  { type: 'application/pdf', famille: 'pdf', libelle: 'PDF', signature: Buffer.from('%PDF-', 'latin1') },
+  { type: 'image/jpeg', famille: 'jpeg', libelle: 'JPEG', signature: Buffer.from([0xff, 0xd8, 0xff]) },
+  { type: 'image/png', famille: 'png', libelle: 'PNG', signature: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) },
 ];
 const LONGUEUR_TETE = Math.max(...TYPES_ADMIS.map((t) => t.signature.length));
 const MESSAGE_REFUS = 'Type de fichier non admis : PDF, JPEG ou PNG uniquement.';
@@ -36,9 +37,26 @@ function typeDuFichier(chemin) {
   }
 }
 
+/**
+ * Ce que le récapitulatif PDF fait d'un reçu stocké : { famille: 'pdf'|'jpeg'|'png', libelle }
+ * d'après ses OCTETS (ticket #32), ou null s'il est absent ou d'un type non admis. Relire les
+ * octets couvre aussi les reçus d'avant le contrôle, dont le type enregistré n'est pas sûr.
+ * Ne lève jamais : un reçu défaillant ne doit pas faire échouer tout le récapitulatif.
+ */
+function familleDuFichier(chemin) {
+  let type;
+  try {
+    type = typeDuFichier(chemin);
+  } catch {
+    return null; // absent, dossier, illisible : rien à annexer, sans casser le récapitulatif
+  }
+  const t = TYPES_ADMIS.find((x) => x.type === type);
+  return t ? { famille: t.famille, libelle: t.libelle } : null;
+}
+
 /** Type à servir pour un justificatif enregistré : admis, sinon octets bruts. */
 function typeServi(type) {
   return TYPES_ADMIS.some((t) => t.type === type) ? type : 'application/octet-stream';
 }
 
-module.exports = { typeDuFichier, typeServi, MESSAGE_REFUS };
+module.exports = { typeDuFichier, typeServi, familleDuFichier, MESSAGE_REFUS };
