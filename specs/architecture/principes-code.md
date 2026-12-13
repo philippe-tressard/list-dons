@@ -34,7 +34,7 @@ app/
 
 - Les modules communiquent par **interfaces claires**, pas par des détails internes.
 - Le **moteur fiscal** ne dépend d'aucune couche web : c'est une **fonction pure** `(dons, barème, revenu) → estimation`. Facilement testable et remplaçable.
-- Le front reflète les mêmes domaines (routes + composants par domaine). Dans `prototype/public/`, un fichier par onglet (`onglet-beneficiaires.js`, `onglet-parametres.js`) ; les rendus partagés vivent dans `gabarits.js`, ce que l'écran partage avec le serveur dans `partage.js`, et `app.js` (session, tableau de bord) est chargé en dernier. `index.html` charge chaque module, et rien d'autre (`test/modules-ecran.test.js`).
+- Le front reflète les mêmes domaines (routes + composants par domaine). Dans `prototype/public/`, un fichier par onglet (`onglet-beneficiaires.js`, `onglet-parametres.js`) et la fiche d'un don (`fiche-don.js`) ; les rendus partagés vivent dans `gabarits.js`, ce que l'écran partage avec le serveur dans `partage.js`, et `app.js` (session, tableau de bord) est chargé en dernier. `index.html` charge chaque module, et rien d'autre (`test/modules-ecran.test.js`).
 
 ## 4. Frontière stricte : logique ≠ présentation ≠ persistance
 
