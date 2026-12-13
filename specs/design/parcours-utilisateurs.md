@@ -43,7 +43,7 @@ Sélecteur d'année → « Ouvrir l'exercice N »
        bénéficiaire, une barre par année d'imposition saisie
 ```
 
-Sur chaque **fiche bénéficiaire** : un **journal d'appréciations daté** (date + ton positif/neutre/déçu + commentaire) pour noter ses actions dans le temps. Purement informatif (aucun effet fiscal), réutilise le composant « fil daté ».
+Sur chaque **fiche bénéficiaire** : un **journal d'appréciations daté** (date + ton positif/neutre/déçu + commentaire) pour noter ses actions dans le temps. Purement informatif (aucun effet fiscal), réutilise le composant « fil daté ». *Non livré, retiré le 13/12/2026, à rouvrir si l'usage le demande (EF-015, #64).*
 
 ## Parcours 3 — Préparer la déclaration
 

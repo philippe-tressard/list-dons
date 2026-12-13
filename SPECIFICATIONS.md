@@ -134,7 +134,7 @@ List-dons applique un socle de qualité cohérent sur tout le projet :
 
 **Utilisateur** *(compte unique — mono-foyer)* : identifiant (email) ; mot de passe haché **bcrypt** ; dates. Authentification détaillée en [`specs/web/authentification.md`](specs/web/authentification.md).
 
-**AnnéeImposition** (= exercice fiscal) : année ; revenu imposable estimé (optionnel, pour le plafond 20 %) ; statut (en cours / clôturée).
+**AnnéeImposition** (= exercice fiscal) : année ; revenu imposable estimé (optionnel, pour le plafond 20 %) ; statut (en cours / clôturée) — *statut non livré : écrit sans être lu ni modifiable, il a été retiré le 13/12/2026 (#36).*
 
 **Bénéficiaire** *(terme canonique — l'entité qui reçoit le don ; « organisme » en synonyme)* : **référentiel réutilisable et indépendant de l'année**. Champs : nom ; identifiant (SIREN/RNA, optionnel) ; **catégorie fiscale** = *enum fermé* pointant vers un `code régime` (liste exhaustive en **§6.2** : `ir_general`, `ir_coluche`, `ir_partis`, `ir_campagne`, `ifi_dons`, `is_mecenat`…) ; habilité à délivrer des reçus (bool) ; adresse, téléphone, URL, email (coordonnées, optionnelles) ; notes ; **indicateur de suivi** (de confiance / neutre / à surveiller / à éviter) ; actif/archivé ; **0..n appréciations**.
 - On saisit les infos d'un bénéficiaire **une seule fois** ; ensuite on le **sélectionne** (voir §5.1). Il est **partagé entre toutes les années** : un même bénéficiaire peut recevoir des dons en 2025, 2026, 2027…
@@ -212,7 +212,7 @@ Un don peut être **unique** (un seul versement) ou **récurrent** (échéances 
 - Matérialisation **paresseuse** : à l'ouverture d'un exercice, l'app crée les `Don` des échéances **échues** (date ≤ aujourd'hui). Pas de tâche de fond (anti-complexité).
 - Estimation : compte les **versements réalisés** (échus). Une **projection annuelle** (« si l'engagement continue jusqu'au 31/12 ») peut être affichée, **clairement étiquetée comme prévisionnelle** (principe de prudence).
 
-**Arrêter un don récurrent**
+**Arrêter un don récurrent** — *EF-024 : non livrée, retirée le 13/12/2026, à rouvrir si l'usage le demande (#36, #65). Aujourd'hui, un récurrent génère ses échéances de l'année à sa création, et rien d'autre n'est gardé.*
 - **Bouton « Arrêter »** (ou date de fin) → statut `arrêté` : **plus aucune échéance générée** après la date d'arrêt ; les versements passés sont **conservés**.
 - **Rappel affiché** : l'arrêt dans l'app ne résilie pas le prélèvement réel — **penser à le résilier auprès de l'organisme / la banque**.
 

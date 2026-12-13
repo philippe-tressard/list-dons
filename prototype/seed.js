@@ -19,7 +19,7 @@ if (nonVide && !process.argv.includes('--ecraser')) {
 }
 
 db.utilisateur = { identifiant: 'demo@list-dons.fr', hash: bcrypt.hashSync('demo123', 10) };
-db.exercices = [{ annee: 2025, revenuImposable: 6000000, statut: 'en_cours' }];
+db.exercices = [{ annee: 2025, revenuImposable: 6000000 }];
 
 const mk = (nom, categorie, identifiant = '') => ({ id: store.uid(), nom, identifiant, categorie, habiliteRecu: true, notes: '', indicateurSuivi: 'neutre', archive: false });
 const alpha = mk('Association Alpha', 'ir_general');
@@ -30,7 +30,6 @@ db.beneficiaires = [alpha, beta, gamma];
 // Montants en centimes (CLAUDE.md : jamais en flottant).
 const don = (b, date, montant) => nouveauDon({ beneficiaireId: b.id, date, montant, moyen: 'CB' });
 db.dons = [don(alpha, '2025-11-13', 5000), don(beta, '2025-11-28', 5000), don(gamma, '2025-04-25', 6000)];
-db.appreciations = []; db.recurrents = [];
 
 store.save();
 console.log('Seed OK — compte demo@list-dons.fr / demo123, exercice 2025, 3 dons (réduction attendue 105,60 €).');

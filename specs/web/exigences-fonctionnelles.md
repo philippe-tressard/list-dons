@@ -11,7 +11,7 @@ Identifiants `EF-xxx`. Priorité : **M** (MVP) / **B** (backlog).
 - **EF-011 (M)** — **Sélection par autocomplétion** d'un bénéficiaire existant à la saisie d'un don.
 - **EF-012 (M)** — **Création en ligne** d'un bénéficiaire depuis la saisie du don, avec **anti-doublon**.
 - **EF-013 (M)** — **Archivage** (pas suppression) d'un bénéficiaire référencé par un don.
-- **EF-015 (M)** — **Suivi / appréciation du bénéficiaire** : journal daté (date + commentaire + ton positif/neutre/déçu) + **indicateur** (de confiance / neutre / à surveiller / à éviter) affiché sur la fiche et dans le rappel N-1. **Informatif, sans impact fiscal.**
+- **EF-015 (M)** — **Suivi / appréciation du bénéficiaire** : journal daté (date + commentaire + ton positif/neutre/déçu) + **indicateur** (de confiance / neutre / à surveiller / à éviter) affiché sur la fiche et dans le rappel N-1. **Informatif, sans impact fiscal.** — *Le journal daté : non livrée, retirée le 13/12/2026, à rouvrir si l'usage le demande (#36 ; écran : #64). L'indicateur est livré.*
 - **EF-014 (B)** — Fusion de doublons ; référentiel pré-rempli.
 - **EF-016 (B)** — Étiquettes structurées optionnelles pour la **raison d'un don** (don régulier / appel / évènement / optimisation…). *Par défaut, la raison tient dans le champ « note » facultatif du don (EF-020) — pas de champ séparé.*
 
@@ -22,7 +22,7 @@ Identifiants `EF-xxx`. Priorité : **M** (MVP) / **B** (backlog).
 ## Dons récurrents (§5.4)
 - **EF-022 (M)** — Définir un **don récurrent** : bénéficiaire, montant par échéance, **fréquence** (unique / mensuel / trimestriel / annuel), date de début, moyen de paiement.
 - **EF-023 (M)** — **Génération automatique** d'un `Don` par échéance échue (matérialisation paresseuse), chacun rattaché à **son année d'imposition**. Les échéances sont des **dates civiles**, identiques quel que soit le fuseau du serveur ; leur jour est celui de la date de début, **borné au dernier jour du mois** (un départ le 31 donne le 28 ou 29 février, puis le 31 mars). Versements générés **éditables/supprimables** (source de vérité fiscale).
-- **EF-024 (M)** — **Arrêter** un don récurrent (bouton / date de fin) : plus d'échéance générée ensuite ; versements passés conservés ; **rappel de résilier le prélèvement réel**.
+- **EF-024 (M)** — **Arrêter** un don récurrent (bouton / date de fin) : plus d'échéance générée ensuite ; versements passés conservés ; **rappel de résilier le prélèvement réel**. — *Non livrée, retirée le 13/12/2026, à rouvrir si l'usage le demande (#36 ; écran : #65).*
 - **EF-025 (M)** — Attacher **un reçu annuel récapitulatif** couvrant les versements de l'année (cas usuel des prélèvements).
 - **EF-026 (B)** — **Projection annuelle** prévisionnelle (« si l'engagement continue jusqu'au 31/12 »), clairement étiquetée.
 

@@ -122,7 +122,7 @@ api.post('/exercices', (req, res) => {
   if (exerciceDe(db, annee)) return refuser(res, 400, 'Exercice déjà existant');
   const v = valider('exercice', req.body);
   if (v.erreur) return refuser(res, 400, v.erreur);
-  const ex = { annee, revenuImposable: v.valeurs.revenuImposable, statut: 'en_cours' };
+  const ex = { annee, revenuImposable: v.valeurs.revenuImposable };
   db.exercices.push(ex); store.save(); res.json(ex);
 });
 api.patch('/exercices/:annee', (req, res) => {
@@ -132,7 +132,6 @@ api.patch('/exercices/:annee', (req, res) => {
   const v = valider('exercice', req.body, { partiel: true });
   if (v.erreur) return refuser(res, 400, v.erreur);
   Object.assign(ex, v.valeurs);
-  if ('statut' in req.body) ex.statut = req.body.statut;
   store.save(); res.json(ex);
 });
 
@@ -154,12 +153,6 @@ api.patch('/beneficiaires/:id', (req, res) => {
   Object.assign(b, v.valeurs);
   store.save(); res.json(b);
 });
-api.get('/beneficiaires/:id/appreciations', (req, res) => res.json(store.get().appreciations.filter((a) => a.beneficiaireId === req.params.id).sort((a, b) => (a.date < b.date ? 1 : -1))));
-api.post('/beneficiaires/:id/appreciations', (req, res) => {
-  const db = store.get();
-  const a = { id: store.uid(), beneficiaireId: req.params.id, date: req.body.date || dates.aujourdhui(), ton: req.body.ton || 'neutre', commentaire: req.body.commentaire || '' };
-  db.appreciations.push(a); store.save(); res.json(a);
-});
 
 // Dons
 api.get('/dons', anneeEnRequete({ facultative: true }), (req, res) => {
@@ -173,7 +166,7 @@ api.post('/dons', (req, res) => {
   if (refus) return refuser(res, 400, refus);
   const d = nouveauDon(v.valeurs);
   db.dons.push(d);
-  if (!exerciceDe(db, d.annee)) db.exercices.push({ annee: d.annee, revenuImposable: null, statut: 'en_cours' });
+  if (!exerciceDe(db, d.annee)) db.exercices.push({ annee: d.annee, revenuImposable: null });
   store.save(); res.json(d);
 });
 api.patch('/dons/:id', (req, res) => {
@@ -199,30 +192,23 @@ api.delete('/dons/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// Dons récurrents (génération simple des échéances de l'année, ≤ aujourd'hui)
+// Dons récurrents : génère les échéances de l'année (≤ aujourd'hui), reliées par `recurrentId`.
+// Rien d'autre n'est gardé : l'arrêt d'un récurrent (EF-024) n'a pas d'écran (ticket #36).
 api.post('/recurrents', (req, res) => {
   const db = store.get();
   const v = valider('recurrent', req.body);
   const anneeInt = anneeDe(req.body.annee);
   const refus = v.erreur || refusBenef(db, v.valeurs) || refusAnneeACreer(anneeInt);
   if (refus) return refuser(res, 400, refus);
-  const { beneficiaireId, frequence, dateDebut } = v.valeurs;
-  const rec = { id: store.uid(), ...v.valeurs, dateFin: null, statut: 'actif' };
-  db.recurrents.push(rec);
+  const { beneficiaireId, frequence, dateDebut, montant, moyen } = v.valeurs;
+  const recurrentId = store.uid();
   const pas = { mensuel: 1, trimestriel: 3, annuel: 12 }[frequence] || 1;
   // Dates civiles (lib/dates.js, ticket #30) : chaque échéance tombe dans l'exercice demandé.
   const echeances = dates.echeances(dateDebut, pas, anneeInt, dates.aujourdhui());
   for (const date of echeances) {
-    db.dons.push(nouveauDon({ beneficiaireId, date, montant: rec.montant, moyen: rec.moyen, note: 'Échéance ' + frequence, recurrentId: rec.id }));
+    db.dons.push(nouveauDon({ beneficiaireId, date, montant, moyen, note: 'Échéance ' + frequence, recurrentId }));
   }
-  store.save(); res.json({ recurrent: rec, versementsGeneres: echeances.length });
-});
-api.post('/recurrents/:id/arreter', (req, res) => {
-  const db = store.get();
-  const rec = parId(db.recurrents, req.params.id);
-  if (!rec) return refuser(res, 404, MESSAGES.introuvable);
-  rec.statut = 'arrete'; rec.dateFin = dates.aujourdhui();
-  store.save(); res.json({ ok: true, rappel: "Pensez à résilier aussi le prélèvement réel auprès de l'organisme / la banque." });
+  store.save(); res.json({ recurrentId, versementsGeneres: echeances.length });
 });
 
 // Justificatifs
@@ -299,6 +285,8 @@ api.get('/rappel-n1', anneeEnRequete(), (req, res) => {
 api.get('/sauvegarde', (req, res) => res.json(sauvegarde.etat()));
 
 app.use('/api', api);
+// Route inconnue sous /api : un 404 en JSON, jamais la page de l'application (ticket #36).
+app.use('/api', (req, res) => refuser(res, 404, 'Route inconnue'));
 
 // ---- IHM statique -------------------------------------------------------
 app.use(express.static(path.join(__dirname, 'public')));

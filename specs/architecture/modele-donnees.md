@@ -58,6 +58,7 @@
 - `date_debut` · `date_fin` (optionnelle — null = en cours)
 - `moyen_paiement` · `note`
 - `statut` (**actif / arrêté**)
+> *Non livré : l'engagement n'est pas enregistré. Seules ses échéances le sont, reliées par `recurrentId`. L'arrêt (EF-024) a été retiré le 13/12/2026, à rouvrir si l'usage le demande (#65).*
 > Génère un **`Don` par échéance échue** (matérialisation paresseuse à l'ouverture de l'exercice). Les `Don` restent la **source de vérité** (éditables). Détails et gestion de l'année d'imposition : [`../../SPECIFICATIONS.md`](../../SPECIFICATIONS.md) §5.4.
 
 ### Justificatif
