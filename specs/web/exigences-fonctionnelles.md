@@ -21,7 +21,7 @@ Identifiants `EF-xxx`. Priorité : **M** (MVP) / **B** (backlog).
 
 ## Dons récurrents (§5.4)
 - **EF-022 (M)** — Définir un **don récurrent** : bénéficiaire, montant par échéance, **fréquence** (unique / mensuel / trimestriel / annuel), date de début, moyen de paiement.
-- **EF-023 (M)** — **Génération automatique** d'un `Don` par échéance échue (matérialisation paresseuse), chacun rattaché à **son année d'imposition**. Versements générés **éditables/supprimables** (source de vérité fiscale).
+- **EF-023 (M)** — **Génération automatique** d'un `Don` par échéance échue (matérialisation paresseuse), chacun rattaché à **son année d'imposition**. Les échéances sont des **dates civiles**, identiques quel que soit le fuseau du serveur ; leur jour est celui de la date de début, **borné au dernier jour du mois** (un départ le 31 donne le 28 ou 29 février, puis le 31 mars). Versements générés **éditables/supprimables** (source de vérité fiscale).
 - **EF-024 (M)** — **Arrêter** un don récurrent (bouton / date de fin) : plus d'échéance générée ensuite ; versements passés conservés ; **rappel de résilier le prélèvement réel**.
 - **EF-025 (M)** — Attacher **un reçu annuel récapitulatif** couvrant les versements de l'année (cas usuel des prélèvements).
 - **EF-026 (B)** — **Projection annuelle** prévisionnelle (« si l'engagement continue jusqu'au 31/12 »), clairement étiquetée.

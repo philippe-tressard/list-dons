@@ -2,6 +2,7 @@
 // Jeu de démonstration ANONYMISÉ (fixture §6.7). Lancer sur une base vide : node seed.js
 const bcrypt = require('bcryptjs');
 const store = require('./lib/store');
+const dates = require('./lib/dates');
 const db = store.load();
 
 // Le seed REMPLACE compte, exercices, bénéficiaires et dons. Sur une base qui contient
@@ -26,7 +27,7 @@ const beta = mk('Association Bêta', 'ir_general');
 const gamma = mk('Parti Gamma', 'ir_partis');
 db.beneficiaires = [alpha, beta, gamma];
 
-const don = (b, date, euros) => ({ id: store.uid(), annee: 2025, beneficiaireId: b.id, date, montant: Math.round(euros * 100), moyen: 'CB', numeroRecu: '', note: '', recurrentId: null, justificatifs: [] });
+const don = (b, date, euros) => ({ id: store.uid(), annee: dates.anneeDeDate(date), beneficiaireId: b.id, date, montant: Math.round(euros * 100), moyen: 'CB', numeroRecu: '', note: '', recurrentId: null, justificatifs: [] });
 db.dons = [don(alpha, '2025-11-13', 50), don(beta, '2025-11-28', 50), don(gamma, '2025-04-25', 60)];
 db.appreciations = []; db.recurrents = [];
 
