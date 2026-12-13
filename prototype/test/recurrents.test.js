@@ -37,9 +37,9 @@ for (const TZ of ['Europe/Paris', 'UTC']) {
     for (const c of CAS) {
       const r = await poster(srv, '/api/recurrents', { beneficiaireId: 'b1', montant: '10', frequence: c.frequence, dateDebut: c.dateDebut, annee: 2025 }, cookie);
       assert.strictEqual(r.status, 200, srv.journal());
-      const { recurrent } = await r.json();
+      const { recurrentId } = await r.json();
       const dons = await (await fetch(srv.url + '/api/dons?annee=2025', { headers: { cookie } })).json();
-      const dates = dons.filter((d) => d.recurrentId === recurrent.id).map((d) => d.date).sort();
+      const dates = dons.filter((d) => d.recurrentId === recurrentId).map((d) => d.date).sort();
       assert.deepStrictEqual(dates, c.attendu.map((md) => '2025-' + md), c.cas);
     }
     const tous = await (await fetch(srv.url + '/api/dons', { headers: { cookie } })).json();
