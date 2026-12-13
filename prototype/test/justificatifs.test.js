@@ -59,7 +59,8 @@ test('un reçu PDF se téléverse, se stocke et se relit à l’identique', asyn
 test('un fichier de plus de 15 Mo est refusé et rien n’est rattaché au don', async () => {
   const avant = fs.readdirSync(path.join(srv.dossier, 'uploads')).length;
   const r = await envoyer(Buffer.alloc(15 * 1024 * 1024 + 1, 0x20), 'trop-gros.pdf');
-  assert.ok(r.status >= 400 && r.status < 600, `statut ${r.status}`);
+  assert.strictEqual(r.status, 413, `statut ${r.status}`);
+  assert.match((await r.json()).error, /15 Mo/, "message de refus lisible par l’écran");
   const db = JSON.parse(fs.readFileSync(path.join(srv.dossier, 'db.json'), 'utf-8'));
   assert.ok(db.dons[0].justificatifs.every((x) => x.nom !== 'trop-gros.pdf'));
   assert.ok(fs.readdirSync(path.join(srv.dossier, 'uploads')).length <= avant + 0, 'aucun fichier partiel conservé');
