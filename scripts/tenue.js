@@ -30,11 +30,7 @@ const PLAFONDS = {
   'prototype/public/app.js': 664, // découpe au fil des lots (#33)
 };
 // Route « MÉTHODE /chemin » → raison. Vérifiée dans les deux sens.
-const SANS_TEST = {
-  'GET /api/beneficiaires/:id/appreciations': 'sans écran : retrait ou écran EF-015, décision de Philippe (#36)',
-  'POST /api/beneficiaires/:id/appreciations': 'sans écran : retrait ou écran EF-015, décision de Philippe (#36)',
-  'POST /api/recurrents/:id/arreter': 'sans écran : retrait ou écran EF-024, décision de Philippe (#36)',
-};
+const SANS_TEST = {};
 const CODE = /\.(js|sh|css|html)$/;
 
 // ---- Règles : fonctions pures sur des textes, pour que l'autotest les fasse mordre ----
