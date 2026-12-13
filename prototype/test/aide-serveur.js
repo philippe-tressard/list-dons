@@ -7,7 +7,24 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const net = require('net');
+const assert = require('node:assert');
 const { spawn } = require('child_process');
+const bcrypt = require('bcryptjs');
+
+// Le compte des tests (fictif, scripts/identites-fictives.json) : une seule écriture.
+const COMPTE = { identifiant: 'demo@list-dons.fr', motDePasse: 'mot-de-passe-de-test' };
+/** Le compte tel qu'il s'écrit dans `db.utilisateur` (coût bcrypt réduit : c'est un test). */
+const utilisateurDeTest = () => ({ identifiant: COMPTE.identifiant, hash: bcrypt.hashSync(COMPTE.motDePasse, 4) });
+
+/** Connecte le compte de test sur l'instance `srv` ; rend le cookie de session. */
+async function connecter(srv) {
+  const r = await fetch(srv.url + '/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifiant: COMPTE.identifiant, password: COMPTE.motDePasse }),
+  });
+  assert.strictEqual(r.status, 200, 'connexion du compte de test');
+  return r.headers.get('set-cookie').split(';')[0];
+}
 
 function portLibre() {
   return new Promise((ok, ko) => {
@@ -18,16 +35,17 @@ function portLibre() {
 
 /**
  * Démarre le serveur sur une base pré-remplie `db`, avec les reçus déjà stockés
- * `fichiers` ({ nom: contenu }) ; rend { url, dossier, journal, arreter }.
+ * `fichiers` ({ nom: contenu }) et les variables d'environnement `env` en plus ;
+ * rend { url, dossier, journal, arreter }.
  */
-async function demarrer(db, fichiers = {}) {
+async function demarrer(db, fichiers = {}, env = {}) {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'listdons-test-'));
   fs.mkdirSync(path.join(dossier, 'uploads'));
   for (const [nom, contenu] of Object.entries(fichiers)) fs.writeFileSync(path.join(dossier, 'uploads', nom), contenu);
   fs.writeFileSync(path.join(dossier, 'db.json'), JSON.stringify(db));
   const port = await portLibre();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(port), LISTDONS_DATA_DIR: dossier },
+    env: { ...process.env, ...env, PORT: String(port), LISTDONS_DATA_DIR: dossier },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let journal = '';
@@ -46,4 +64,4 @@ async function demarrer(db, fichiers = {}) {
   };
 }
 
-module.exports = { demarrer };
+module.exports = { demarrer, connecter, utilisateurDeTest };
