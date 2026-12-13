@@ -32,28 +32,6 @@ function cardHead(titleHtml, actionsHtml = '') {
   return `<div class="card-head"><h2>${titleHtml}</h2><div class="card-head-actions">${actionsHtml}</div></div>`;
 }
 
-// Modale réutilisable : openModal(titre, htmlContenu) → renvoie l'élément .modal (avec .close câblé).
-// Le défilement du fond est verrouillé (classe `modal-open` sur <html>/<body>) : sans ça, sur
-// mobile la page derrière peut continuer à défiler sous l'overlay `position:fixed`, ce qui
-// provoque un « ghosting » (la modale repeinte à deux positions → texte superposé illisible).
-function openModal(titre, innerHtml) {
-  closeModal();
-  const back = document.createElement('div');
-  back.className = 'modal-backdrop';
-  back.innerHTML = `<div class="modal"><h2>${esc(titre)}<button class="close" type="button" aria-label="Fermer">×</button></h2><div class="modal-body">${innerHtml}</div></div>`;
-  document.body.appendChild(back);
-  document.documentElement.classList.add('modal-open');
-  document.body.classList.add('modal-open');
-  back.querySelector('.close').onclick = closeModal;
-  back.onclick = (e) => { if (e.target === back) closeModal(); };
-  return back.querySelector('.modal');
-}
-function closeModal() {
-  document.querySelectorAll('.modal-backdrop').forEach((m) => m.remove());
-  document.documentElement.classList.remove('modal-open');
-  document.body.classList.remove('modal-open');
-}
-
 // ---------- Mode démo (confidentialité) ----------
 // Anonymise bénéficiaires (nom/coordonnées) à l'écran ET masque tout montant saisi ou calculé
 // à partir d'un montant saisi (affiché « ***** » via fmtDemo, cf. plus haut — aucune valeur
@@ -139,7 +117,7 @@ function renderAuth(s, view = 'login') {
     try {
       await api('POST', setup ? '/setup' : '/login', { identifiant: $('#id').value, password: $('#pw').value });
       render();
-    } catch (err) { $('#autherr').innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`; }
+    } catch (err) { $('#autherr').innerHTML = erreurHtml(err.message); }
   };
   const fl = $('#forgotlink');
   if (fl) fl.onclick = (e) => { e.preventDefault(); renderAuth(s, 'reset'); };
@@ -188,7 +166,7 @@ function renderReset(s) {
       $('#forgotform').classList.add('hidden');
       rf.classList.remove('hidden');
       $('#rcode').focus();
-    } catch (err) { $('#reseterr').innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`; }
+    } catch (err) { $('#reseterr').innerHTML = erreurHtml(err.message); }
   };
   $('#resetform').onsubmit = async (e) => {
     e.preventDefault();
@@ -196,7 +174,7 @@ function renderReset(s) {
       await api('POST', '/reset', { identifiant: $('#resetform').dataset.email, code: $('#rcode').value, password: $('#rpw').value });
       renderAuth(s, 'login');
       $('#autherr').innerHTML = '<div class="alert alert-info">Mot de passe réinitialisé. Vous pouvez vous connecter.</div>';
-    } catch (err) { $('#reseterr').innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`; }
+    } catch (err) { $('#reseterr').innerHTML = erreurHtml(err.message); }
   };
 }
 
@@ -254,7 +232,7 @@ function blocPlafond20(est, ex) {
   const pctLabel = est.plafondPct20;
   const formulaire = (valeurEuros) => `
     <div class="row" style="align-items:flex-end;margin:.5rem 0">
-      <div><label>Revenu imposable du foyer (€) <span class="muted">— pour anticiper le plafond de ${pctLabel} %</span></label><input id="revenuInline" type="number" step="1" min="0" value="${valeurEuros ?? ''}" placeholder="facultatif" /></div>
+      <div><label for="revenuInline">Revenu imposable du foyer (€) <span class="muted">— pour anticiper le plafond de ${pctLabel} %</span></label><input id="revenuInline" type="number" step="1" min="0" value="${valeurEuros ?? ''}" placeholder="facultatif" /></div>
       <div style="flex:0"><button class="btn btn-sm btn-primary" type="button" id="saverevInline">Enregistrer</button></div>
     </div>`;
   if (ex && ex.revenuImposable) {
@@ -404,36 +382,36 @@ function donModal(don, benefs) {
     <div id="donerr"></div>
     <form id="donform">
       <div class="row">
-        <div><label>Bénéficiaire *</label>
+        <div><label for="benefsel">Bénéficiaire *</label>
           <select id="benefsel" required>
             ${isEdit ? '' : '<option value="">— choisir —</option>'}
             ${benefs.map((b) => `<option value="${b.id}" ${b.id === d.beneficiaireId ? 'selected' : ''}>${esc(b.nom)} · ${esc(catLabel(b.categorie))}</option>`).join('')}
             <option value="__new">+ Créer un bénéficiaire…</option>
           </select>
         </div>
-        <div><label>Montant (€) *</label><input id="montant" type="number" step="0.01" min="0" value="${isEdit ? (d.montant / 100).toFixed(2) : ''}" required /></div>
+        <div><label for="montant">Montant (€) *</label><input id="montant" type="number" step="0.01" min="0" value="${isEdit ? (d.montant / 100).toFixed(2) : ''}" required /></div>
       </div>
       <div id="newbenef" class="hidden card" style="background:var(--bg);margin:.5rem 0">
         <div class="row">
-          <div><label>Nom du bénéficiaire *</label><input id="nb_nom" /></div>
-          <div><label>Catégorie fiscale *</label><select id="nb_cat">${optCat}</select></div>
+          <div><label for="nb_nom">Nom du bénéficiaire *</label><input id="nb_nom" /></div>
+          <div><label for="nb_cat">Catégorie fiscale *</label><select id="nb_cat">${optCat}</select></div>
         </div>
-        <div><label>SIREN / RNA (facultatif)</label><input id="nb_id" /></div>
+        <div><label for="nb_id">SIREN / RNA (facultatif)</label><input id="nb_id" /></div>
       </div>
       <div class="row">
-        <div><label>Date *</label><input id="date" type="date" value="${isEdit ? esc(d.date) : state.year + '-01-01'}" required /></div>
-        ${isEdit ? '' : `<div><label>Fréquence</label>
+        <div><label for="date">Date *</label><input id="date" type="date" value="${isEdit ? esc(d.date) : state.year + '-01-01'}" required /></div>
+        ${isEdit ? '' : `<div><label for="freq">Fréquence</label>
           <select id="freq"><option value="unique">Unique</option><option value="mensuel">Mensuel</option><option value="trimestriel">Trimestriel</option><option value="annuel">Annuel</option></select>
         </div>`}
-        <div><label>Moyen de paiement</label><select id="moyen">${optMoyen}</select></div>
+        <div><label for="moyen">Moyen de paiement</label><select id="moyen">${optMoyen}</select></div>
       </div>
       <div class="row">
-        <div><label>N° de reçu fiscal (facultatif)</label><input id="numeroRecu" value="${esc(d.numeroRecu)}" /></div>
+        <div><label for="numeroRecu">N° de reçu fiscal (facultatif)</label><input id="numeroRecu" value="${esc(d.numeroRecu)}" /></div>
         ${isEdit
-          ? `<div><label>Note / raison du don (facultatif)</label><input id="note" value="${esc(d.note)}" /></div>`
-          : `<div id="pjwrap"><label>Pièce jointe / reçu (facultatif)</label><input id="pj" type="file" accept=".pdf,.jpg,.jpeg,.png" /></div>`}
+          ? `<div><label for="note">Note / raison du don (facultatif)</label><input id="note" value="${esc(d.note)}" /></div>`
+          : `<div id="pjwrap"><label for="pj">Pièce jointe / reçu (facultatif)</label><input id="pj" type="file" accept=".pdf,.jpg,.jpeg,.png" /></div>`}
       </div>
-      ${isEdit ? '' : '<label>Note / raison du don (facultatif)</label><input id="note" />'}
+      ${isEdit ? '' : '<label for="note">Note / raison du don (facultatif)</label><input id="note" />'}
       <div class="form-actions"><button class="btn btn-primary" type="submit">Enregistrer</button></div>
     </form>
     ${isEdit ? `
@@ -476,7 +454,7 @@ function donModal(don, benefs) {
         }
       }
       closeModal(); tabDashboard();
-    } catch (err) { errBox.innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`; }
+    } catch (err) { errBox.innerHTML = erreurHtml(err.message); }
   };
 }
 
@@ -639,24 +617,24 @@ function benefModal(benef) {
     <div id="beneferr"></div>
     <form id="bform">
       <div class="row">
-        <div><label>Nom *</label><input id="b_nom" value="${esc(b.nom)}" required /></div>
-        <div><label>Catégorie fiscale *</label><select id="b_cat">${optCat}</select></div>
+        <div><label for="b_nom">Nom *</label><input id="b_nom" value="${esc(b.nom)}" required /></div>
+        <div><label for="b_cat">Catégorie fiscale *</label><select id="b_cat">${optCat}</select></div>
       </div>
       <div class="row">
-        <div><label>SIREN / RNA (facultatif)</label><input id="b_id" value="${esc(b.identifiant)}" /></div>
-        <div><label>Habilité à délivrer des reçus</label><select id="b_hab"><option value="true" ${b.habiliteRecu ? 'selected' : ''}>Oui</option><option value="false" ${isEdit && !b.habiliteRecu ? 'selected' : ''}>Non</option></select></div>
+        <div><label for="b_id">SIREN / RNA (facultatif)</label><input id="b_id" value="${esc(b.identifiant)}" /></div>
+        <div><label for="b_hab">Habilité à délivrer des reçus</label><select id="b_hab"><option value="true" ${b.habiliteRecu ? 'selected' : ''}>Oui</option><option value="false" ${isEdit && !b.habiliteRecu ? 'selected' : ''}>Non</option></select></div>
       </div>
       <div class="row">
-        <div><label>Adresse (facultatif)</label><input id="b_adr" value="${esc(b.adresse)}" /></div>
-        <div><label>Téléphone (facultatif)</label><input id="b_tel" type="tel" value="${esc(b.telephone)}" /></div>
+        <div><label for="b_adr">Adresse (facultatif)</label><input id="b_adr" value="${esc(b.adresse)}" /></div>
+        <div><label for="b_tel">Téléphone (facultatif)</label><input id="b_tel" type="tel" value="${esc(b.telephone)}" /></div>
       </div>
       <div class="row">
-        <div><label>Site web (facultatif)</label><input id="b_web" type="url" value="${esc(b.siteWeb)}" placeholder="https://…" /></div>
-        <div><label>Email (facultatif)</label><input id="b_email" type="email" value="${esc(b.email)}" /></div>
+        <div><label for="b_web">Site web (facultatif)</label><input id="b_web" type="url" value="${esc(b.siteWeb)}" placeholder="https://…" /></div>
+        <div><label for="b_email">Email (facultatif)</label><input id="b_email" type="email" value="${esc(b.email)}" /></div>
       </div>
       <div class="row">
-        <div><label>Suivi</label><select id="b_suivi">${optSuivi}</select></div>
-        <div><label>Notes (facultatif)</label><input id="b_notes" value="${esc(b.notes)}" /></div>
+        <div><label for="b_suivi">Suivi</label><select id="b_suivi">${optSuivi}</select></div>
+        <div><label for="b_notes">Notes (facultatif)</label><input id="b_notes" value="${esc(b.notes)}" /></div>
       </div>
       ${isEdit ? `<div class="row" style="margin-top:.5rem;align-items:center">
         <label style="margin:0"><input type="checkbox" id="b_arch" ${b.archive ? 'checked' : ''} style="width:auto"> Archivé</label>
@@ -678,7 +656,7 @@ function benefModal(benef) {
       else await api('POST', '/beneficiaires', payload);
       demoMapCache = null;
       closeModal(); refreshCurrent();
-    } catch (err) { m.querySelector('#beneferr').innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`; }
+    } catch (err) { m.querySelector('#beneferr').innerHTML = erreurHtml(err.message); }
   };
 }
 
