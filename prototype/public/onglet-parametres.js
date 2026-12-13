@@ -8,10 +8,12 @@ async function tabParams() {
   const c = $('#content');
   const exercices = await api('GET', '/exercices');
   const annees = [...new Set([...(exercices.length ? exercices.map((e) => e.annee) : []), state.year])].sort((a, b) => a - b);
-  const baremes = await Promise.all(annees.map((an) => api('GET', '/baremes/' + an)));
+  const baremes = await Promise.all(annees.map((an) => api('GET', '/baremes/' + an).catch((err) => ({ annee: an, ...nonEstimable(err) }))));
+  const ref = baremes.find((b) => !b.refus);
   const sauvegarde = await etatSauvegarde();
 
   const rows = baremes.map((b) => {
+    if (b.refus) return `<tr><td data-label="Exercice">${b.annee} <span class="muted">(non estimable)</span></td><td data-label="Barème" colspan="3">${esc(b.refus)}</td></tr>`;
     const g = b.regimes.ir_general, co = b.regimes.ir_coluche, pa = b.regimes.ir_partis;
     const src = b.source !== b.annee ? `<span class="muted">(hérite de ${b.source})</span>` : '<span class="muted">(propre)</span>';
     return `<tr>
@@ -25,9 +27,9 @@ async function tabParams() {
   c.innerHTML = `
     <div class="card">
       <h2>Barèmes fiscaux par exercice</h2>
-      <p class="muted">Règles réellement appliquées à chacun de vos exercices. Une année sans barème propre hérite automatiquement du plus récent barème antérieur — jamais l'inverse : un changement de règle ne peut pas s'appliquer rétroactivement à un exercice déjà clos. Chaque barème cite sa source officielle ; avant le premier barème sourcé (${baremes[0].premierMillesime}), aucune estimation n'est faite.</p>
+      <p class="muted">Règles réellement appliquées à chacun de vos exercices. Une année sans barème propre hérite automatiquement du plus récent barème antérieur — jamais l'inverse : un changement de règle ne peut pas s'appliquer rétroactivement à un exercice déjà clos. Chaque barème cite sa source officielle ; avant le premier barème sourcé${ref ? ` (${ref.premierMillesime})` : ''}, aucune estimation n'est faite.</p>
       <table class="responsive"><thead><tr><th>Exercice</th><th>Intérêt général</th><th>Coluche</th><th>Partis politiques</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="muted">Excédent des dons d’intérêt général et aux partis au-delà du plafond du revenu imposable : reportable sur ${baremes[0].reportAnnees} ans sur votre déclaration officielle (non suivi automatiquement dans l'app — voir le tableau de bord de l'exercice concerné).</p>
+      ${ref ? `<p class="muted">Excédent des dons d’intérêt général et aux partis au-delà du plafond du revenu imposable : reportable sur ${ref.reportAnnees} ans sur votre déclaration officielle (non suivi automatiquement dans l'app — voir le tableau de bord de l'exercice concerné).</p>` : ''}
     </div>
     ${carteSauvegarde(sauvegarde)}
     <div class="card">
