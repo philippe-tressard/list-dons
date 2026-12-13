@@ -34,7 +34,9 @@ const RESET_ESSAIS_MAX = 5;
 function lireSecret(dossier) {
   const fichier = path.join(dossier, 'secret.txt');
   if (fs.existsSync(fichier)) {
-    fs.chmodSync(fichier, 0o600); // un secret créé avant l'umask de server.js était en 644
+    // Un secret créé avant l'umask de server.js était en 644. Un échec (fichier d'un autre
+    // propriétaire) ne doit pas empêcher le démarrage : il se signale au journal.
+    try { fs.chmodSync(fichier, 0o600); } catch (e) { console.error('secret.txt : droits non restreints —', e.message); }
     return fs.readFileSync(fichier, 'utf-8').trim();
   }
   const secret = crypto.randomBytes(32).toString('hex');
