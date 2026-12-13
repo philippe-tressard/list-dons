@@ -42,8 +42,9 @@
 ## Sécurité (voir aussi [exigences non fonctionnelles](exigences-non-fonctionnelles.md))
 - Hachage du mot de passe avec **bcrypt**.
 - Session par **JWT en cookie `HttpOnly` + `Secure` + `SameSite=Strict`** (jamais `localStorage`). Protection CSRF assurée par `SameSite=Strict`.
-- **Rate limiting** sur la connexion (ex. 5 tentatives/min) + **verrouillage temporaire** après plusieurs échecs.
-- **Expiration de session** + **déconnexion** explicite ; option « expiration après inactivité ».
+- **Rate limiting** commun aux routes de compte + **verrouillage temporaire** : un échec de connexion, chaque demande de code et un code faux comptent dans la même fenêtre par IP (valeurs : `prototype/lib/auth.js`).
+- **Expiration de session** + **déconnexion** explicite, qui révoque le jeton de l'appareil ; une **réinitialisation** du mot de passe révoque toutes les sessions ouvertes. Option « expiration après inactivité ».
+- Sans connexion, la session ne révèle que des clés déclarées (connecté ou non, compte créé ou non, version) — jamais l'identifiant du compte.
 - Politique de mot de passe minimale (longueur, indicateur de robustesse) sans exigences absurdes.
 
 ## Réinitialisation du mot de passe
