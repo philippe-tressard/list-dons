@@ -396,7 +396,7 @@ function donDetail(don, benefs, montantN1) {
   m.querySelector('#dd_edit').onclick = () => donModal(don, benefs);
   m.querySelector('#dd_del').onclick = async () => {
     const n = (don.justificatifs || []).length; // les reçus partent avec le don (ticket #35)
-    if (!confirm(n ? `Supprimer ce don et ${n > 1 ? `ses ${n} reçus` : 'son reçu'} ? Ils seront effacés définitivement : gardez-en une copie s'ils doivent servir de preuve.` : 'Supprimer ce don ?')) return;
+    if (!confirm(n ? `Supprimer ce don et ${n > 1 ? `ses ${n} reçus` : 'son reçu'} ? ${n > 1 ? 'Ils seront effacés' : 'Il sera effacé'} définitivement : gardez-en une copie pour vos preuves.` : 'Supprimer ce don ?')) return;
     await api('DELETE', '/dons/' + don.id); closeModal(); tabDashboard();
   };
 }

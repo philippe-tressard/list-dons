@@ -68,7 +68,7 @@ function retirerFichiers(dossier, liste) {
 /** Fichiers du dossier des reçus qu'aucun don ne désigne (relevé seul : rien n'est effacé). */
 function orphelins(db, dossier) {
   const designes = new Set(db.dons.flatMap((d) => (d.justificatifs || []).map((j) => j.fichier)));
-  return fs.readdirSync(dossier).filter((f) => !designes.has(f));
+  return fs.readdirSync(dossier).filter((f) => !f.startsWith('.') && !designes.has(f)); // fichiers cachés : hors relevé
 }
 
 /** Type à servir pour un justificatif enregistré : admis, sinon octets bruts. */
