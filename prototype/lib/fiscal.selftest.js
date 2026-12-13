@@ -4,7 +4,8 @@
  * `node lib/fiscal.selftest.js` depuis prototype/. Garantit deux propriétés :
  *   1. La fixture de référence des specs (§6.7) reste correcte.
  *   2. Isolation par année : un barème ajouté pour une année future ne s'applique jamais
- *      aux exercices antérieurs (ni l'inverse) — l'héritage N ← N-1 ne va que vers l'avant.
+ *      aux exercices antérieurs (ni l'inverse) — l'héritage N ← N-1 ne va que vers l'avant,
+ *      et une année antérieure au premier millésime sourcé n'est pas estimée (ticket #31).
  * Le barème fictif utilisé au point 2 n'existe qu'en mémoire, jamais écrit sur disque.
  */
 const assert = require('assert');
@@ -29,6 +30,17 @@ assert.notStrictEqual(bareme2026, fiscal.baremePour(2025), '2026 a son propre ba
 assert.strictEqual(fiscal.baremePour(2027), bareme2026, '2027 doit hériter du barème 2026');
 ok('Héritage N ← N-1 (2027 hérite de 2026)');
 
+// --- 2 ter) Avant le premier millésime sourcé : aucune estimation (ticket #31) ---
+// Le premier barème ne s'applique jamais en arrière : une année antérieure, ou qui n'est pas
+// une année, n'a pas de barème, et le moteur refuse de calculer.
+assert.strictEqual(fiscal.PREMIER_MILLESIME, 2024, 'premier millésime sourcé : 2024');
+assert.strictEqual(fiscal.anneeSourceBareme(2024), 2024, '2024 a son propre barème');
+assert.strictEqual(fiscal.anneeSourceBareme(2023), null, '2023 : aucun barème sourcé');
+assert.strictEqual(fiscal.anneeSourceBareme(NaN), null, 'NaN : aucun barème');
+assert.strictEqual(fiscal.baremePour(2015), null, '2015 : aucun barème');
+assert.throws(() => fiscal.estimer([{ montant: 80000, categorie: 'ir_coluche' }], null, 2015), (e) => e.code === 'ANNEE_NON_ESTIMABLE', '2015 : le moteur refuse');
+ok('Avant 2024, aucun barème : le moteur refuse de calculer');
+
 // --- 2 bis) Règles sourcées (ticket #6, vérifiées le 03/11/2026) ---
 const coluche = [{ montant: 150000, categorie: 'ir_coluche' }]; // 1 500 €
 // 2025 : plafond 1 000 € (2 000 € seulement pour les dons à compter du 14/10/2025, répartition
@@ -36,7 +48,9 @@ const coluche = [{ montant: 150000, categorie: 'ir_coluche' }]; // 1 500 €
 assert.strictEqual(fiscal.estimer(coluche, null, 2025).reductionTotale, 108000, '2025 : Coluche plafonné à 1 000 €');
 // 2026 : plafond 2 000 € sur tout l'exercice : 75 % × 1 500 = 1 125 €.
 assert.strictEqual(fiscal.estimer(coluche, null, 2026).reductionTotale, 112500, '2026 : Coluche plafonné à 2 000 €');
-ok('Plafond « Coluche » : 1 000 € en 2025, 2 000 € en 2026');
+// 2024 : plafond dérogatoire de 1 000 € (BOI-IR-RICI-250-30 du 02/07/2024, § 30) : 1 080 €.
+assert.strictEqual(fiscal.estimer(coluche, null, 2024).reductionTotale, 108000, '2024 : Coluche plafonné à 1 000 €');
+ok('Plafond « Coluche » : 1 000 € en 2024 et 2025, 2 000 € en 2026');
 
 // Partis : 66 % dans la limite de 20 % du revenu, avec les dons d'intérêt général.
 // Revenu 1 000 € → plafond 200 € ; 150 € intérêt général + 100 € parti → 200 € retenus.
