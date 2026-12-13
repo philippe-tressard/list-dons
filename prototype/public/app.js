@@ -7,8 +7,6 @@ let state = {
   year: new Date().getFullYear(), tab: 'dashboard', cats: [],
   demo: localStorage.getItem('ld_demo') === '1',
 };
-// Nettoyage des anciens mécanismes de mise à l'échelle (abandonnés au profit d'un masquage simple).
-localStorage.removeItem('ld_demo_factor'); localStorage.removeItem('ld_demo_offset');
 
 async function api(method, path, body, isForm) {
   const opt = { method, headers: {} };
@@ -397,7 +395,8 @@ function donDetail(don, benefs, montantN1) {
     </div>`);
   m.querySelector('#dd_edit').onclick = () => donModal(don, benefs);
   m.querySelector('#dd_del').onclick = async () => {
-    if (!confirm('Supprimer ce don ?')) return;
+    const n = (don.justificatifs || []).length; // les reçus partent avec le don (ticket #35)
+    if (!confirm(n ? `Supprimer ce don et ${n > 1 ? `ses ${n} reçus` : 'son reçu'} ? ${n > 1 ? 'Ils seront effacés' : 'Il sera effacé'} définitivement : gardez-en une copie pour vos preuves.` : 'Supprimer ce don ?')) return;
     await api('DELETE', '/dons/' + don.id); closeModal(); tabDashboard();
   };
 }

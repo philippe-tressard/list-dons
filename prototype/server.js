@@ -188,8 +188,13 @@ api.patch('/dons/:id', (req, res) => {
 });
 api.delete('/dons/:id', (req, res) => {
   const db = store.get();
+  // Suppression complète : les reçus du don partent avec lui (ticket #35). La base d'abord :
+  // un effacement qui échoue laisse un orphelin, compté au démarrage, jamais un don sans fichier.
+  const recus = db.dons.find((x) => x.id === req.params.id)?.justificatifs;
   db.dons = db.dons.filter((x) => x.id !== req.params.id);
-  store.save(); res.json({ ok: true });
+  store.save();
+  justificatifs.retirerFichiers(store.UPLOAD_DIR, recus);
+  res.json({ ok: true });
 });
 
 // Dons récurrents (génération simple des échéances de l'année, ≤ aujourd'hui)
@@ -227,14 +232,14 @@ api.post('/recurrents/:id/arreter', (req, res) => {
 api.post('/dons/:id/justificatifs', upload.single('fichier'), (req, res) => {
   const db = store.get();
   const d = db.dons.find((x) => x.id === req.params.id);
-  if (!d) return res.status(404).json({ error: 'Don introuvable' });
+  // multer a déjà écrit le fichier : toute sortie en erreur l'efface (ticket #35).
+  const effacerEnvoi = () => req.file && justificatifs.retirerFichiers(store.UPLOAD_DIR, [{ fichier: req.file.filename }]);
+  if (!d) { effacerEnvoi(); return res.status(404).json({ error: 'Don introuvable' }); }
   if (!req.file) return res.status(400).json({ error: 'Aucun fichier' });
   // Le type se lit dans les octets, jamais dans ce qu'annonce le client (ticket #17).
-  const type = justificatifs.typeDuFichier(req.file.path);
-  if (!type) {
-    fs.unlinkSync(req.file.path);
-    return res.status(415).json({ error: justificatifs.MESSAGE_REFUS });
-  }
+  let type;
+  try { type = justificatifs.typeDuFichier(req.file.path); } catch (e) { effacerEnvoi(); throw e; }
+  if (!type) { effacerEnvoi(); return res.status(415).json({ error: justificatifs.MESSAGE_REFUS }); }
   const j = { id: store.uid(), nom: req.file.originalname, fichier: path.basename(req.file.path), type };
   d.justificatifs.push(j); store.save(); res.json(j);
 });
@@ -253,9 +258,10 @@ api.delete('/dons/:donId/justificatifs/:jId', (req, res) => {
   if (!d) return res.status(404).json({ error: 'Don introuvable' });
   const j = d.justificatifs.find((x) => x.id === req.params.jId);
   if (!j) return res.status(404).json({ error: 'Justificatif introuvable' });
-  try { fs.unlinkSync(path.join(store.UPLOAD_DIR, j.fichier)); } catch { /* fichier déjà absent */ }
   d.justificatifs = d.justificatifs.filter((x) => x.id !== j.id);
-  store.save(); res.json({ ok: true });
+  store.save();
+  justificatifs.retirerFichiers(store.UPLOAD_DIR, [j]);
+  res.json({ ok: true });
 });
 
 // Estimation
@@ -345,5 +351,9 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(' Local  : http://localhost:' + PORT);
   console.log(' Compte : ' + (db.utilisateur ? db.utilisateur.identifiant : '(à créer au premier accès)'));
   console.log(' Sauvegarde : ' + sauvegarde.resume());
+  // Relevé seul : un reçu qu'aucun don ne désigne n'est jamais effacé sans décision (ticket #35).
+  let orphelins;
+  try { orphelins = justificatifs.orphelins(db, store.UPLOAD_DIR).length; } catch { orphelins = 'inconnu (dossier illisible)'; }
+  console.log(' Reçus orphelins : ' + orphelins);
   console.log('=================================================');
 });

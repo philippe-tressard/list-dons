@@ -26,8 +26,8 @@
 ## RGPD & juridique
 - **Responsable de traitement** : l'utilisateur (usage personnel, auto-hébergé).
 - **Donnée sensible** : les dons (cultuels, politiques) peuvent révéler des convictions → **chiffrement au repos recommandé**, minimisation.
-- Droits : **export** (portabilité), **suppression** complète, transparence.
-- **Conservation** des justificatifs au moins la durée de reprise fiscale.
+- Droits : **export** (portabilité), **suppression** complète, transparence. Supprimer un don efface ses reçus (la confirmation le dit) ; un envoi refusé ne laisse aucun fichier ; les reçus qu'aucun don ne désigne sont comptés au démarrage dans le journal du serveur, jamais effacés sans décision.
+- **Conservation** des justificatifs au moins la durée de reprise fiscale : c'est l'obligation de l'utilisateur, responsable du traitement ; l'application l'en avertit avant d'effacer un don qui a des reçus.
 - **Souveraineté** : stockage local, aucun transfert hors UE.
 - **Licences** : dépendances permissives (MIT/Apache-2.0/BSD/ISC) ; inventaire au build si besoin (`license-checker` ou équivalent npm) ; page « À propos / Licences » ; conformité **REUSE**. Projet sous **MIT**.
 - **Avertissement légal** permanent : estimation indicative, non un conseil fiscal.

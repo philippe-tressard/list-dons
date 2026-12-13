@@ -8,6 +8,7 @@
  * ramené ici à `application/octet-stream` s'il n'est pas admis.
  */
 const fs = require('fs');
+const path = require('path');
 
 // Liste blanche : type → famille (ce qu'en fait le récapitulatif PDF) et signature (octets de
 // tête). Rien d'autre n'est admis.
@@ -54,9 +55,25 @@ function familleDuFichier(chemin) {
   return t ? { famille: t.famille, libelle: t.libelle } : null;
 }
 
+/**
+ * Efface du dossier `dossier` les fichiers des reçus `liste` (suppression complète, ticket #35).
+ * Un fichier déjà absent n'est pas une erreur.
+ */
+function retirerFichiers(dossier, liste) {
+  for (const j of liste || []) {
+    try { fs.unlinkSync(path.join(dossier, path.basename(j.fichier))); } catch { /* déjà absent */ }
+  }
+}
+
+/** Fichiers du dossier des reçus qu'aucun don ne désigne (relevé seul : rien n'est effacé). */
+function orphelins(db, dossier) {
+  const designes = new Set(db.dons.flatMap((d) => (d.justificatifs || []).map((j) => j.fichier)));
+  return fs.readdirSync(dossier).filter((f) => !f.startsWith('.') && !designes.has(f)); // fichiers cachés : hors relevé
+}
+
 /** Type à servir pour un justificatif enregistré : admis, sinon octets bruts. */
 function typeServi(type) {
   return TYPES_ADMIS.some((t) => t.type === type) ? type : 'application/octet-stream';
 }
 
-module.exports = { typeDuFichier, typeServi, familleDuFichier, MESSAGE_REFUS };
+module.exports = { typeDuFichier, typeServi, familleDuFichier, retirerFichiers, orphelins, MESSAGE_REFUS };
