@@ -259,7 +259,7 @@ function blocPlafond20(est, ex) {
 async function tabDashboard() {
   const c = $('#content');
   const [estR, donsR, benefsR, rappelR, tousLesDonsR, exercices] = await Promise.all([
-    api('GET', '/estimation?annee=' + state.year),
+    api('GET', '/estimation?annee=' + state.year).catch(nonEstimable),
     api('GET', '/dons?annee=' + state.year),
     api('GET', '/beneficiaires'),
     api('GET', '/rappel-n1?annee=' + state.year),
@@ -272,16 +272,16 @@ async function tabDashboard() {
   const nonRenouveles = groupesNonRenouveles(tousLesDons, state.year);
   const anneesNonRenouvelees = Object.keys(nonRenouveles).map(Number).sort((a, b) => b - a);
   const totalNonRenouveles = anneesNonRenouvelees.reduce((s, a) => s + nonRenouveles[a].length, 0);
-  const casesHtml = Object.entries(est.cases).filter(([, v]) => v > 0)
+  const casesHtml = Object.entries(est.cases || {}).filter(([, v]) => v > 0)
     .map(([k, v]) => badgeCase(k, `${k} : ${fmtDemo(v)}`)).join(' ') || VIDE;
-  const pdfBtn = state.demo
+  const pdfBtn = est.refus ? '' : state.demo
     ? '<span class="btn btn-sm btn-outline" style="opacity:.5;cursor:not-allowed" title="Désactivé en mode démo (le PDF contient toujours les données réelles)">📄 PDF récapitulatif</span>'
     : `<a class="btn btn-sm btn-outline" href="/api/exercices/${state.year}/pdf" target="_blank" rel="noopener">📄 PDF récapitulatif</a>`;
   const addDonBtn = state.demo ? '' : '<button class="btn btn-sm btn-primary" id="adddon">＋ Ajouter un don</button>';
   c.innerHTML = `
     <div class="card">
       ${cardHead(`Réduction d'impôt estimée ${state.year}`, pdfBtn)}
-      <div class="grid">
+      ${est.refus ? `<p class="alert alert-info">Exercice non estimable — ${esc(est.refus)} Vos dons restent listés ci-dessous.</p>` : `<div class="grid">
         <div class="stat"><div class="value">${fmtDemo(est.reductionTotale)}</div><div class="label">Réduction estimée</div></div>
         <div class="stat"><div class="value">${fmtDemo(est.totalDonne)}</div><div class="label">Total donné</div></div>
       </div>
@@ -289,7 +289,7 @@ async function tabDashboard() {
       ${blocPlafond20(est, ex)}
       ${est.detail.length ? `<table class="responsive"><thead><tr><th>Régime</th><th>Taux</th><th>Base</th><th>Réduction</th><th>Case</th></tr></thead><tbody>
         ${est.detail.map((d) => `<tr><td data-label="Régime">${esc(d.libelle)}</td><td data-label="Taux">${Math.round(d.taux * 100)} %</td><td data-label="Base">${fmtDemo(d.base)}</td><td data-label="Réduction">${fmtDemo(d.reduction)}</td><td data-label="Case">${d.case}</td></tr>`).join('')}
-      </tbody></table>` : '<p class="muted">Aucun don saisi pour cet exercice.</p>'}
+      </tbody></table>` : '<p class="muted">Aucun don saisi pour cet exercice.</p>'}`}
     </div>
 
     <div class="card">
