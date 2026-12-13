@@ -6,27 +6,19 @@
  */
 const path = require('path');
 const fs = require('fs');
-const crypto = require('crypto');
 const express = require('express');
 const cookieParser = require('cookie-parser');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const multer = require('multer');
 
 const store = require('./lib/store');
 const fiscal = require('./lib/fiscal');
 const pdf = require('./lib/pdf');
 const justificatifs = require('./lib/justificatifs');
+const { creerAuth } = require('./lib/auth');
 // Version servie, lue à un seul endroit : prouve après déploiement ce qui tourne (standards/08 §6).
 const { version: VERSION } = require('./package.json');
 
 store.load();
-
-// Secret JWT persistant (sessions conservées entre redémarrages)
-const SECRET_FILE = path.join(store.DATA_DIR, 'secret.txt');
-let SECRET;
-if (fs.existsSync(SECRET_FILE)) SECRET = fs.readFileSync(SECRET_FILE, 'utf-8').trim();
-else { SECRET = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(SECRET_FILE, SECRET); }
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
@@ -58,118 +50,14 @@ const validDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(n
 const CAT_CODES = new Set(fiscal.CATEGORIES.map((c) => c.code));
 const FREQUENCES = new Set(['mensuel', 'trimestriel', 'annuel']);
 
-// Anti-brute-force sur /login : fenêtre glissante par IP + verrouillage temporaire.
-// En LAN mono-foyer c'est surtout un garde-fou ; utile aussi contre un script mal réglé.
-const LOGIN_MAX = 8;
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const loginAttempts = new Map(); // ip -> { count, first }
-function ipDe(req) { return req.ip || req.socket.remoteAddress || 'unknown'; }
-function loginThrottle(req, res, next) {
-  const rec = loginAttempts.get(ipDe(req));
-  if (rec && Date.now() - rec.first < LOGIN_WINDOW_MS && rec.count >= LOGIN_MAX) {
-    const reste = Math.ceil((LOGIN_WINDOW_MS - (Date.now() - rec.first)) / 60000);
-    return res.status(429).json({ error: `Trop de tentatives de connexion. Réessayez dans ~${reste} min.` });
-  }
-  next();
-}
-function noteLoginFail(req) {
-  const ip = ipDe(req), rec = loginAttempts.get(ip);
-  if (!rec || Date.now() - rec.first >= LOGIN_WINDOW_MS) loginAttempts.set(ip, { count: 1, first: Date.now() });
-  else rec.count++;
-}
-function noteLoginSuccess(req) { loginAttempts.delete(ipDe(req)); }
-
-// ---- Auth ---------------------------------------------------------------
-function setSession(res, identifiant) {
-  const token = jwt.sign({ sub: identifiant }, SECRET, { expiresIn: '30d' });
-  res.cookie('ld_session', token, { httpOnly: true, sameSite: 'strict', maxAge: 30 * 24 * 3600 * 1000 });
-}
-function currentUser(req) {
-  const t = req.cookies.ld_session;
-  if (!t) return null;
-  try { return jwt.verify(t, SECRET).sub; } catch { return null; }
-}
-function requireAuth(req, res, next) {
-  if (!currentUser(req)) return res.status(401).json({ error: 'Non authentifié' });
-  next();
-}
-
-app.get('/api/session', (req, res) => {
-  const db = store.get();
-  res.json({ authenticated: !!currentUser(req), hasAccount: !!db.utilisateur, identifiant: db.utilisateur?.identifiant || null, version: VERSION });
-});
-
-app.post('/api/setup', (req, res) => {
-  const db = store.get();
-  if (db.utilisateur) return res.status(400).json({ error: 'Un compte existe déjà' });
-  const { identifiant, password } = req.body || {};
-  if (!identifiant || !password || password.length < 6) return res.status(400).json({ error: 'Identifiant + mot de passe (≥ 6 caractères) requis' });
-  db.utilisateur = { identifiant: String(identifiant).trim(), hash: bcrypt.hashSync(password, 10) };
-  store.save();
-  setSession(res, db.utilisateur.identifiant);
-  res.json({ ok: true });
-});
-
-app.post('/api/login', loginThrottle, (req, res) => {
-  const db = store.get();
-  const { identifiant, password } = req.body || {};
-  if (!db.utilisateur || db.utilisateur.identifiant !== String(identifiant || '').trim() || !bcrypt.compareSync(password || '', db.utilisateur.hash)) {
-    noteLoginFail(req);
-    return res.status(401).json({ error: 'Identifiant ou mot de passe incorrect' });
-  }
-  noteLoginSuccess(req);
-  setSession(res, db.utilisateur.identifiant);
-  res.json({ ok: true });
-});
-
-app.post('/api/logout', (req, res) => { res.clearCookie('ld_session'); res.json({ ok: true }); });
-
-// ---- Mot de passe oublié : réinitialisation LOCALE (sans SMTP) -----------
-// Conforme aux specs (§ Réinitialisation) : un code à usage unique est généré et INSCRIT
-// DANS LE JOURNAL DU SERVEUR. Seul quelqu'un ayant accès à la machine (le foyer) peut le
-// lire → c'est la preuve de légitimité pour un usage mono-foyer auto-hébergé. Réponses
-// non énumérantes (ne révèlent jamais si le compte existe).
-let resetToken = null; // { code, expires, attempts }
-const RESET_TTL_MS = 15 * 60 * 1000;
-
-app.post('/api/forgot', loginThrottle, (req, res) => {
-  const db = store.get();
-  const email = String((req.body || {}).identifiant || '').trim();
-  if (db.utilisateur && db.utilisateur.identifiant === email) {
-    const code = crypto.randomBytes(4).toString('hex').toUpperCase(); // 8 caractères hex
-    resetToken = { code, expires: Date.now() + RESET_TTL_MS, attempts: 0 };
-    console.log('\n==================================================');
-    console.log(' RÉINITIALISATION DE MOT DE PASSE — List-dons');
-    console.log(' Compte : ' + email);
-    console.log(' CODE À USAGE UNIQUE : ' + code);
-    console.log(' Valide 15 min. À saisir dans l\'écran « Mot de passe oublié ».');
-    console.log('==================================================\n');
-  }
-  // Réponse identique que le compte existe ou non (non énumérant).
-  res.json({ ok: true, message: "Si ce compte existe, un code à usage unique a été inscrit dans le journal du serveur." });
-});
-
-app.post('/api/reset', loginThrottle, (req, res) => {
-  const db = store.get();
-  const { identifiant, code, password } = req.body || {};
-  const email = String(identifiant || '').trim();
-  if (!resetToken || Date.now() > resetToken.expires) { resetToken = null; return res.status(400).json({ error: 'Code expiré ou inexistant. Recommencez la procédure.' }); }
-  if (resetToken.attempts >= 5) { resetToken = null; return res.status(429).json({ error: 'Trop de tentatives. Recommencez la procédure.' }); }
-  if (!db.utilisateur || db.utilisateur.identifiant !== email || String(code || '').trim().toUpperCase() !== resetToken.code) {
-    resetToken.attempts++;
-    return res.status(400).json({ error: 'Code incorrect.' });
-  }
-  if (!password || String(password).length < 6) return res.status(400).json({ error: 'Nouveau mot de passe requis (≥ 6 caractères).' });
-  db.utilisateur.hash = bcrypt.hashSync(String(password), 10);
-  store.save();
-  resetToken = null;
-  console.log('Mot de passe réinitialisé pour ' + email + '.');
-  res.json({ ok: true });
-});
+// Authentification et session : un seul module en décide (lib/auth.js) ; routes de compte
+// publiques montées avant l'API protégée.
+const auth = creerAuth({ store, version: VERSION });
+app.use('/api', auth.routeur);
 
 // ---- API protégée -------------------------------------------------------
 const api = express.Router();
-api.use(requireAuth);
+api.use(auth.requireAuth);
 
 api.get('/categories', (req, res) => res.json(fiscal.CATEGORIES));
 
