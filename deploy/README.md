@@ -51,6 +51,8 @@ cp .env.example .env
 bash deploy-rpi2.sh
 ```
 
+La copie transporte le **mode** des fichiers : un script du dépôt qui n'est pas en `100755` arrive non exécutable sur le nœud (ticket #28, et « Sauvegarde » ci-dessous).
+
 En cas de succès : `http://<ip-du-rpi2>:8080`. Au premier accès, crée ton compte (mono-foyer).
 
 ## Exploitation
@@ -73,11 +75,21 @@ Les données (base + uploads) sont dans le volume `listdons_data`, indépendant 
 
 `backup-listdons.sh` sauvegarde le volume `listdons_data` (base + reçus) vers `~/list-dons/backups`, en `.tar.gz` horodaté, avec rotation (**7 dernières = 1 semaine**, les plus anciennes sont supprimées). Tourne sous le compte de déploiement (sans `sudo`), ne touche que les ressources `listdons_*`.
 
-Cron quotidien (04:15, hors des créneaux 5Hostachy) :
+Cron quotidien (04:15, hors des créneaux 5Hostachy), dans la crontab du compte de déploiement — cette ligne en est la seule copie :
 ```bash
-15 4 * * * $HOME/list-dons/deploy/backup-listdons.sh >> $HOME/list-dons/backups/backup.log 2>&1
+15 4 * * * bash $HOME/list-dons/deploy/backup-listdons.sh >> $HOME/list-dons/backups/backup.log 2>&1
 ```
-Lancer à la demande : `bash ~/list-dons/deploy/backup-listdons.sh`
+Le script est lancé par `bash`, jamais directement : la tâche tient ainsi même si une copie lui a fait perdre son bit d'exécution. Du 05/11 au 13/12/2026, lancé tel quel après une copie en `100644`, il a échoué 39 nuits de suite (« Permission denied ») sans que rien le signale (ticket #28). La CI refuse désormais un fichier à shebang qui n'est pas en `100755` dans l'index, et une ligne de cron qui ne passe pas par `bash`.
+
+Lancer à la demande : `bash ~/list-dons/deploy/backup-listdons.sh`. Le script **relit** l'archive (`tar` la lit jusqu'au bout, elle contient `db.json`) avant d'écrire « backup OK » et avant la rotation : une archive illisible est écartée (`.invalide`), et aucune archive précédente n'est supprimée.
+
+**Vérifier** que la sauvegarde tourne — la dernière archive existe, a moins de 26 h (le cron passe toutes les 24 h) et se relit :
+```bash
+bash ~/list-dons/deploy/backup-listdons.sh --verifier   # code 0 : OK · 1 : KO · 2 : INCONNU
+```
+`deploy-rpi2.sh` lance ce contrôle à la fin de chaque déploiement et finit en échec (code 3) s'il n'est pas vert.
+
+> ⚠️ **Personne n'est prévenu entre deux déploiements.** List-dons n'a aucun canal d'alerte (pas de courriel, pas de supervision) : ce contrôle n'est lu que par qui déploie ou le lance. Une panne du cron reste donc invisible jusque-là. Ce que le contrôle ne dit pas non plus : que `db.json` est valide, que l'archive se restaure, ni qu'il en existe une copie hors du nœud.
 
 **Restaurer** une sauvegarde :
 ```bash

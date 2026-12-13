@@ -6,6 +6,8 @@
 #   - projet Compose dédié "listdons" (conteneurs/réseau/volumes préfixés)
 #   - n'expose JAMAIS 80/443 ; ne touche AUCUNE ressource hostachy_*
 #   - contrôle AVANT/APRÈS : si l'état de 5Hostachy régresse -> rollback + abort
+#   - en fin de déploiement, la sauvegarde : dernière archive récente et lisible,
+#     sinon le script finit en échec (code 3) sans rien défaire
 #
 #  Usage (sur le RPi2, dans ce dossier) :
 #     cp .env.example .env   # ajuster si besoin
@@ -72,3 +74,14 @@ grn "OK : List-dons déployé, 5Hostachy intact."
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo "Accès LAN : http://${IP:-<ip-du-rpi2>}:$LISTDONS_PORT"
 echo "État List-dons :"; docker compose -f "$COMPOSE" ps
+
+# --- Sauvegarde : la dernière archive est-elle récente et lisible ? ----------
+# Lu ici parce qu'un déploiement est le seul moment où quelqu'un lit ce contrôle :
+# List-dons n'a aucun canal d'alerte (ticket #28). Il vient APRÈS le déploiement et
+# le contrôle de 5Hostachy : il ne bloque ni l'un ni l'autre, il fait finir en échec.
+echo "== Sauvegarde (dernière archive) =="
+if ! bash backup-listdons.sh --verifier; then
+  red "!! List-dons est déployé, mais sa sauvegarde n'est pas à jour (ligne ci-dessus)."
+  red "!! Tâche planifiée et lancement à la main : README, « Sauvegarde »."
+  exit 3
+fi

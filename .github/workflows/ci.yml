@@ -88,12 +88,14 @@ jobs:
         run: node scripts/verifier-donnees-fictives.js
 
   outillage:
-    name: Outillage (hook pre-commit, rapport d'environnement)
+    name: Outillage (hook pre-commit, rapport d'environnement, modes, sauvegarde)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Le hook refuse une base en retard ; le rapport ne recopie pas le registre
+      - name: Hook pre-commit, rapport d'environnement, shebang ⇔ 100755, cron lancé par bash
         run: bash scripts/tester-outillage.sh
+      - name: Sauvegarde — la fraîcheur mord, une archive illisible ne chasse pas les bonnes
+        run: bash deploy/backup-listdons.sh --autotest
 
   secrets:
     name: Secrets (gitleaks, tout l'historique)
