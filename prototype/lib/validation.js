@@ -37,7 +37,10 @@ const montantPositif = (v) => { const c = montantCents(v); return c === null || 
 // Revenu imposable : facultatif, vide = non renseigné.
 const montantFacultatif = (v) => { if (v === '' || v === null) return null; const c = montantCents(v); return c === null ? INVALIDE : c; };
 
-const identifiant = { regle: texte(100, { nonVide: true }), message: 'Bénéficiaire inconnu' };
+/** Messages de refus partagés avec les routes (server.js), écrits une fois (ticket #37). */
+const MESSAGES = Object.freeze({ introuvable: 'Introuvable', donIntrouvable: 'Don introuvable', beneficiaireInconnu: 'Bénéficiaire inconnu' });
+
+const identifiant = { regle: texte(100, { nonVide: true }), message: MESSAGES.beneficiaireInconnu };
 const moyen = (defaut) => ({ regle: parmi(MOYENS), defaut, message: 'Moyen de paiement invalide' });
 const libre = (max, message) => ({ regle: texte(max), defaut: '', message });
 
@@ -113,4 +116,4 @@ function valider(entite, corps, { partiel = false } = {}) {
   return { valeurs };
 }
 
-module.exports = { montantCents, valider };
+module.exports = { montantCents, valider, MESSAGES };
