@@ -17,7 +17,7 @@ const lire = (f) => fs.readFileSync(path.join(RACINE, f), 'utf-8');
 const compte = (texte, motif) => (texte.match(motif) || []).length;
 
 test('écran : /exercices lu une fois (renderMain), aucun /dons?annee=', () => {
-  const ecran = ['public/app.js', 'public/onglet-parametres.js', 'public/gabarits.js'].map(lire).join('\n');
+  const ecran = fs.readdirSync(path.join(RACINE, 'public')).filter((f) => f.endsWith('.js')).map((f) => lire('public/' + f)).join('\n');
   assert.ok(ecran.length > 10000, 'portée du contrôle');
   assert.strictEqual(compte(ecran, /api\('GET', '\/exercices'\)/g), 1, '/exercices relu ailleurs que dans renderMain');
   assert.strictEqual(compte(ecran, /\/dons\?annee=/g), 0, 'dons de l’année relus au lieu d’être dérivés');

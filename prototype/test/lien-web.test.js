@@ -57,5 +57,5 @@ test('l’écran ne construit un lien de site web que par lienSite, qui passe pa
   assert.deepStrictEqual(hrefs, ['gabarits.js']);
   const corps = /function lienSite\([^)]*\)\s*\{([\s\S]*?)\n\}/.exec(sources['gabarits.js'])?.[1] || '';
   assert.match(corps, /lienWeb\(/, 'lienSite passe par lienWeb');
-  assert.doesNotMatch(sources['app.js'], /siteWeb[^\n]*href=|href=[^\n]*siteWeb/, 'app.js ne fait pas de lien de site web lui-même');
+  for (const [f, s] of Object.entries(sources)) assert.doesNotMatch(s, /siteWeb[^\n]*href=|href=[^\n]*siteWeb/, `${f} ne fait pas de lien de site web lui-même`);
 });
