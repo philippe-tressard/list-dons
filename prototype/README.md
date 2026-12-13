@@ -58,11 +58,11 @@ Crée le compte de démonstration et l'exemple fiscal 2025 (fictif, specs §6.7)
 npm test
 ```
 
-Lance une instance isolée du serveur (dossier de données temporaire via `LISTDONS_DATA_DIR`, port libre — jamais les données réelles) et vérifie le téléversement des reçus (nom accentué conservé, taille maximale de 15 Mo, session obligatoire, seuls PDF, JPEG et PNG admis — reconnus par leurs premiers octets, pas par le type annoncé ni l'extension — et servis en pièce jointe avec ce type), la génération du récapitulatif PDF, la session (clés servies sans connexion, limitation commune de `/login`, `/forgot` et `/reset`, jeton refusé après réinitialisation ou déconnexion, jeton antérieur toujours accepté), les erreurs (ni pile ni chemin du serveur, entrée mal typée en 400, reçu trop gros en 413), et que la version servie (`/api/session`, pied de page, mentions légales) est celle de `package.json`.
+Lance une instance isolée du serveur (dossier de données temporaire via `LISTDONS_DATA_DIR`, port libre — jamais les données réelles) et vérifie le téléversement des reçus (nom accentué conservé, taille maximale de 15 Mo, session obligatoire, seuls PDF, JPEG et PNG admis — reconnus par leurs premiers octets, pas par le type annoncé ni l'extension — et servis en pièce jointe avec ce type), la génération du récapitulatif PDF, la session (clés servies sans connexion, limitation commune de `/login`, `/forgot` et `/reset`, jeton refusé après réinitialisation ou déconnexion, jeton antérieur toujours accepté), les erreurs (ni pile ni chemin du serveur, entrée mal typée en 400, reçu trop gros en 413), les droits des fichiers de données (600) et le cookie de session en HTTP, et que la version servie (`/api/session`, pied de page, mentions légales) est celle de `package.json`.
 
 ## Limites (assumées, MVP)
 
 - Persistance = fichier JSON, désormais **avec écriture atomique + filet `.bak`** (cible : SQLite — non requis tant que l'usage reste mono-foyer). Hachage = bcrypt (cible : Argon2).
 - Récurrence générée à la création pour l'année en cours (pas de planificateur).
-- **HTTPS (LAN)** : pas encore — prévu via **Caddy `tls internal`** (prochaine étape de durcissement). En attendant, l'accès reste en HTTP sur le LAN uniquement.
+- **HTTPS (LAN)** : pas encore — prévu via **Caddy `tls internal`**, décision en attente (ticket #48). En attendant, l'accès reste en HTTP sur le LAN uniquement ; le cookie de session reçoit `Secure` dès qu'une requête arrive en HTTPS.
 - Pas encore : OCR des reçus, export CSV/JSON (portabilité RGPD).
