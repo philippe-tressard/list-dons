@@ -2,7 +2,7 @@
 
 Déploie **List-dons** (MVP Node.js/Express — implémentation retenue) dans un projet Docker **dédié et isolé**, à côté de 5Hostachy, **sans jamais interférer**.
 
-> Accès **LAN en HTTP** sur un port dédié (défaut **8080**). Le **HTTPS** (Caddy `tls internal`, sans changement de stack applicative) est prévu comme prochaine étape de durcissement.
+> Accès **LAN en HTTP** sur un port dédié (défaut **8080**). Le **HTTPS** (Caddy `tls internal`, sans changement de stack applicative) est prévu comme prochaine étape de durcissement : décision en attente, ticket #48.
 
 ## Garanties d'isolation (exigence non négociable — specs §8.1)
 

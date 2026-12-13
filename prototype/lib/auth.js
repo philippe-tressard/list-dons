@@ -33,7 +33,10 @@ const RESET_ESSAIS_MAX = 5;
 /** Secret de signature, persistant : les sessions survivent à un redémarrage. */
 function lireSecret(dossier) {
   const fichier = path.join(dossier, 'secret.txt');
-  if (fs.existsSync(fichier)) return fs.readFileSync(fichier, 'utf-8').trim();
+  if (fs.existsSync(fichier)) {
+    fs.chmodSync(fichier, 0o600); // un secret créé avant l'umask de server.js était en 644
+    return fs.readFileSync(fichier, 'utf-8').trim();
+  }
   const secret = crypto.randomBytes(32).toString('hex');
   fs.writeFileSync(fichier, secret);
   return secret;
@@ -82,9 +85,13 @@ function creerAuth({ store, version }) {
   // /logout révoque SON jeton seulement (les autres appareils du foyer restent connectés) ;
   // la liste vit en mémoire, purgée à l'expiration des jetons, perdue au redémarrage.
   const revoques = new Map(); // empreinte -> expiration (s)
-  function ouvrirSession(res, utilisateur) {
+  // `Secure` seulement quand la requête arrive en HTTPS : le service est servi en HTTP sur le
+  // réseau local, où un cookie `Secure` ne serait jamais renvoyé (plus de connexion possible).
+  // req.secure ne lit que la connexion TLS elle-même : `trust proxy` n'est pas activé, il
+  // rendrait req.ip falsifiable et la limitation de débit contournable (claude-config#778).
+  function ouvrirSession(req, res, utilisateur) {
     const jeton = jwt.sign({ sub: utilisateur.identifiant, gen: generationDe(utilisateur) }, secret, { expiresIn: DUREE_SESSION_S });
-    res.cookie(COOKIE, jeton, { httpOnly: true, sameSite: 'strict', maxAge: DUREE_SESSION_S * 1000 });
+    res.cookie(COOKIE, jeton, { httpOnly: true, sameSite: 'strict', secure: req.secure, maxAge: DUREE_SESSION_S * 1000 });
   }
   function jetonValide(req) {
     const jeton = req.cookies[COOKIE];
@@ -122,7 +129,7 @@ function creerAuth({ store, version }) {
     if (!identifiant || !password || password.length < 6) return res.status(400).json({ error: 'Identifiant + mot de passe (≥ 6 caractères) requis' });
     db.utilisateur = { identifiant: String(identifiant).trim(), hash: bcrypt.hashSync(password, 10) };
     store.save();
-    ouvrirSession(res, db.utilisateur);
+    ouvrirSession(req, res, db.utilisateur);
     res.json({ ok: true });
   });
 
@@ -134,7 +141,7 @@ function creerAuth({ store, version }) {
       return res.status(401).json({ error: 'Identifiant ou mot de passe incorrect' });
     }
     tentatives.delete(ipDe(req));
-    ouvrirSession(res, u);
+    ouvrirSession(req, res, u);
     res.json({ ok: true });
   });
 

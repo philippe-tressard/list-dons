@@ -18,6 +18,10 @@ const { creerAuth } = require('./lib/auth');
 // Version servie, lue à un seul endroit : prouve après déploiement ce qui tourne (standards/08 §6).
 const { version: VERSION } = require('./package.json');
 
+// Tout fichier de données créé par le serveur (base, secret de session, reçus) n'est lisible
+// que de son propriétaire : 600 pour les fichiers, 700 pour les dossiers (claude-config#778).
+// La sauvegarde et la restauration lisent le volume en root : rien à adapter.
+process.umask(0o077);
 store.load();
 
 const app = express();
