@@ -180,7 +180,7 @@ function renderReset(s) {
 
 // ---------- Main ----------
 async function renderMain() {
-  const exercices = await api('GET', '/exercices');
+  const exercices = state.exercices = await api('GET', '/exercices'); // lue ici seulement, partagée (#41)
   if (!exercices.find((e) => e.annee === state.year) && exercices.length) state.year = exercices[0].annee;
   state.cats = await api('GET', '/categories?annee=' + state.year);
   const years = [...new Set([...exercices.map((e) => e.annee), state.year])].sort((a, b) => b - a);
@@ -258,15 +258,15 @@ function blocPlafond20(est, ex) {
 // ---------- Dashboard ----------
 async function tabDashboard() {
   const c = $('#content');
-  const [estR, donsR, benefsR, rappelR, tousLesDonsR, exercices] = await Promise.all([
+  const [estR, benefsR, rappelR, tousLesDonsR] = await Promise.all([
     api('GET', '/estimation?annee=' + state.year).catch(nonEstimable),
-    api('GET', '/dons?annee=' + state.year),
     api('GET', '/beneficiaires'),
     api('GET', '/rappel-n1?annee=' + state.year),
     api('GET', '/dons'),
-    api('GET', '/exercices'),
   ]);
-  const exR = exercices.find((e) => e.annee === state.year);
+  // Dons de l'année : dérivés de la liste complète, dans le même ordre (ticket #41).
+  const donsR = tousLesDonsR.filter((d) => d.annee === state.year);
+  const exR = state.exercices.find((e) => e.annee === state.year);
   const { est, dons, benefs, rappel, tousLesDons, ex } = await vueDemo({ est: estR, dons: donsR, benefs: benefsR, rappel: rappelR, tousLesDons: tousLesDonsR, ex: exR });
   const montantN1Par = {}; rappel.forEach((l) => { montantN1Par[l.beneficiaire.id] = l.montantN1; });
   const nonRenouveles = groupesNonRenouveles(tousLesDons, state.year);
@@ -331,7 +331,10 @@ async function tabDashboard() {
   if (!state.demo) {
     const btnRev = $('#saverevInline');
     if (btnRev) btnRev.onclick = async () => {
-      try { await api('PATCH', '/exercices/' + state.year, { revenuImposable: $('#revenuInline').value }); tabDashboard(); }
+      try {
+        const ex = await api('PATCH', '/exercices/' + state.year, { revenuImposable: $('#revenuInline').value });
+        state.exercices = state.exercices.map((e) => (e.annee === ex.annee ? ex : e)); tabDashboard();
+      }
       catch (err) { alert(err.message); }
     };
     const btnEditRev = $('#editrevenu');
@@ -461,21 +464,18 @@ function donModal(don, benefs) {
 // Gestion des pièces jointes d'un don dans une modale d'édition (liste + ajout + suppression).
 function wireAttachments(m, don) {
   const attachHtml = () => listePieces(don, { action: (j) => `<button type="button" class="btn-danger" data-rmj="${j.id}">🗑️</button>` });
-  const refresh = async () => {
-    const fresh = (await api('GET', '/dons?annee=' + state.year)).find((x) => x.id === don.id);
-    don.justificatifs = fresh ? fresh.justificatifs : [];
-    m.querySelector('#e_attach').innerHTML = attachHtml();
-    wireRm();
-  };
+  // La réponse du serveur suffit : aucune relecture des dons de l'année (ticket #41).
+  const refresh = () => { m.querySelector('#e_attach').innerHTML = attachHtml(); wireRm(); };
   const wireRm = () => m.querySelectorAll('[data-rmj]').forEach((b) => b.onclick = async () => {
     if (!confirm('Supprimer cette pièce jointe ?')) return;
-    await api('DELETE', '/dons/' + don.id + '/justificatifs/' + b.dataset.rmj); await refresh();
+    await api('DELETE', '/dons/' + don.id + '/justificatifs/' + b.dataset.rmj);
+    don.justificatifs = don.justificatifs.filter((j) => j.id !== b.dataset.rmj); refresh();
   });
-  m.querySelector('#e_attach').innerHTML = attachHtml();
-  wireRm();
+  refresh();
   m.querySelector('#e_upl').onchange = async (e) => {
     const fd = new FormData(); fd.append('fichier', e.target.files[0]);
-    await api('POST', '/dons/' + don.id + '/justificatifs', fd, true).catch((err) => err.message !== 'auth' && alert(err.message)); e.target.value = ''; await refresh();
+    const j = await api('POST', '/dons/' + don.id + '/justificatifs', fd, true).catch((err) => err.message !== 'auth' && alert(err.message)); e.target.value = '';
+    if (j?.id) { don.justificatifs = [...don.justificatifs, j]; refresh(); }
   };
 }
 

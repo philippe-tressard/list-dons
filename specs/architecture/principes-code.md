@@ -44,7 +44,7 @@ app/
 
 ## 5. Dépendances : sobriété
 
-- **Budget de dépendances** : chaque paquet npm ajouté doit être justifié (valeur > coût de maintenance et de surface d'attaque).
+- **Budget de dépendances** : chaque paquet npm ajouté doit être justifié (valeur > coût de maintenance et de surface d'attaque). **Contrôlé en CI** : le nombre de paquets de production du verrou a un plafond qui ne monte pas sans décision et se baisse dès qu'il diminue (`scripts/inventaire-licences.js`, `PLAFOND_PAQUETS`). Les deux moteurs PDF restent : la raison est écrite en tête de `prototype/lib/pdf.js`.
 - Préférer les **modules natifs de Node.js** et quelques paquets éprouvés (Express, bcryptjs, jsonwebtoken…) à un empilement.
 - Pas de framework CSS lourd ni CDN (cf. charte). Front en **JS vanilla**, sans framework.
 

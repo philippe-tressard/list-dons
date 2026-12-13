@@ -8,6 +8,14 @@
  *      bénéficiaire, sommaire des pièces jointes) dans un buffer.
  *   2) pdf-lib annexe les justificatifs eux-mêmes : reçus image intégrés ET pages des
  *      reçus PDF réellement importées (une page de garde numérotée puis les pages du PDF).
+ *
+ * Pourquoi deux moteurs (décision du 13/12/2026, ticket #41) : aucun des deux ne fait seul les
+ * deux passes. pdfkit ne sait pas importer les pages d'un PDF existant (les reçus) ; pdf-lib n'a
+ * ni mise en page ni pagination de texte (retour à la ligne, tableaux sur plusieurs pages) :
+ * réécrire le rapport avec lui seul, c'est réécrire ce moteur de mise en page, avec le risque de
+ * changer un document fiscal rendu aujourd'hui juste. Le coût (pdfkit : 57 paquets propres sur
+ * 154) est borné : le nombre de paquets ne peut plus monter sans décision
+ * (scripts/inventaire-licences.js, PLAFOND_PAQUETS).
  */
 const fs = require('fs');
 const path = require('path');

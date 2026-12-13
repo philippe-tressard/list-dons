@@ -61,11 +61,21 @@ const refuser = (res, code, message) => res.status(code).json(typeof message ===
 const parId = (liste, id) => liste.find((x) => x.id === id);
 const exerciceDe = (db, annee) => db.exercices.find((e) => e.annee === annee);
 const benefDe = (db, id) => parId(db.beneficiaires, id);
-const catDe = (db, beneficiaireId) => benefDe(db, beneficiaireId)?.categorie || 'ir_general';
+// Bénéficiaires indexés par id, une fois par requête : jamais une recherche par don (ticket #41).
+const indexBenefs = (db) => new Map(db.beneficiaires.map((b) => [b.id, b]));
 /** Dons d'une année (toutes si null), chacun avec son bénéficiaire, dans l'ordre demandé. */
-const donsEnrichis = (db, annee, ordre = 1) => db.dons.filter((d) => annee === null || d.annee === annee)
-  .sort((a, b) => (a.date < b.date ? -ordre : ordre))
-  .map((d) => ({ ...d, beneficiaire: benefDe(db, d.beneficiaireId) || null }));
+const donsEnrichis = (db, annee, ordre = 1) => {
+  const benefs = indexBenefs(db);
+  return db.dons.filter((d) => annee === null || d.annee === annee)
+    .sort((a, b) => (a.date < b.date ? -ordre : ordre))
+    .map((d) => ({ ...d, beneficiaire: benefs.get(d.beneficiaireId) || null }));
+};
+/** Estimation d'une année, pour l'écran comme pour le PDF : écrite une fois (ticket #41). */
+const estimationDe = (db, annee) => {
+  const benefs = indexBenefs(db);
+  const dons = db.dons.filter((d) => d.annee === annee).map((d) => ({ montant: d.montant, categorie: benefs.get(d.beneficiaireId)?.categorie || 'ir_general' }));
+  return fiscal.estimer(dons, exerciceDe(db, annee)?.revenuImposable || null, annee);
+};
 /** Refus 400 si la valeur lue désigne un bénéficiaire qui n'existe pas, sinon null. */
 const refusBenef = (db, valeurs) => ('beneficiaireId' in valeurs && !benefDe(db, valeurs.beneficiaireId) ? MESSAGES.beneficiaireInconnu : null);
 
@@ -248,20 +258,15 @@ api.delete('/dons/:donId/justificatifs/:jId', (req, res) => {
 
 // Estimation
 api.get('/estimation', anneeEnRequete(), exigerBareme, (req, res) => {
-  const db = store.get();
-  const annee = req.annee;
-  const ex = exerciceDe(db, annee);
-  const dons = db.dons.filter((d) => d.annee === annee).map((d) => ({ montant: d.montant, categorie: catDe(db, d.beneficiaireId) }));
-  res.json(fiscal.estimer(dons, ex?.revenuImposable || null, annee));
+  res.json(estimationDe(store.get(), req.annee));
 });
 
 // Récapitulatif fiscal annuel en PDF (aide à la déclaration)
 api.get('/exercices/:annee/pdf', exigerBareme, async (req, res) => {
   const db = store.get();
   const annee = req.annee;
-  const ex = exerciceDe(db, annee);
   const dons = donsEnrichis(db, annee);
-  const estimation = fiscal.estimer(dons.map((d) => ({ montant: d.montant, categorie: catDe(db, d.beneficiaireId) })), ex?.revenuImposable || null, annee);
+  const estimation = estimationDe(db, annee);
   try {
     await pdf.genererRecapitulatif(res, { annee, identifiant: db.utilisateur.identifiant, dons, estimation, uploadDir: store.UPLOAD_DIR });
   } catch (e) {
@@ -277,7 +282,8 @@ api.get('/rappel-n1', anneeEnRequete(), (req, res) => {
   // toutes les années (groupesNonRenouveles) : le serveur n'en garde pas de copie (ticket #38).
   const n1 = {};
   for (const d of db.dons.filter((x) => x.annee === req.annee - 1)) n1[d.beneficiaireId] = (n1[d.beneficiaireId] || 0) + d.montant;
-  res.json(Object.entries(n1).map(([id, montantN1]) => ({ beneficiaire: benefDe(db, id), montantN1 })).filter((l) => l.beneficiaire));
+  const benefs = indexBenefs(db);
+  res.json(Object.entries(n1).map(([id, montantN1]) => ({ beneficiaire: benefs.get(id), montantN1 })).filter((l) => l.beneficiaire));
 });
 
 // État de la sauvegarde (ticket #43) : relu à chaque demande, jamais gardé en mémoire —

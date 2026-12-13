@@ -5,7 +5,8 @@
  *
  *   node scripts/inventaire-licences.js             régénère prototype/LICENCES-DEPENDANCES.md
  *   node scripts/inventaire-licences.js --verifier  échoue si l'inventaire n'est pas à jour,
- *                                                   ou si une licence est inconnue ou non admise
+ *                                                   si une licence est inconnue ou non admise,
+ *                                                   ou si le nombre de paquets sort de son plafond
  *
  * Source : prototype/package-lock.json (ce qui est réellement installé), jamais package.json.
  * Pourquoi (audit du 03/11/2026, ticket #5) : trois paquets n'avaient pas de licence dans
@@ -18,6 +19,19 @@ const path = require('path');
 const RACINE = path.join(__dirname, '..');
 const VERROU = path.join(RACINE, 'prototype', 'package-lock.json');
 const INVENTAIRE = path.join(RACINE, 'prototype', 'LICENCES-DEPENDANCES.md');
+
+// Budget de dépendances (specs/architecture/principes-code.md §5, ticket #41) : le nombre de
+// paquets de production du verrou ne dépasse pas ce plafond, qui se BAISSE dès qu'il diminue
+// (plafond décroissant, standards/05 §2). Le relever demande une décision écrite dans la PR.
+const PLAFOND_PAQUETS = 154;
+/** Écart au plafond, ou null : au-dessus, dépendance de trop ; en dessous, plafond à baisser. */
+function ecartPlafond(n, plafond) {
+  if (n > plafond) return `${n} paquets de production, au-delà du plafond ${plafond} : justifier la dépendance (principes-code.md §5) avant de relever PLAFOND_PAQUETS`;
+  if (n < plafond) return `${n} paquets de production, sous le plafond ${plafond} : baisser PLAFOND_PAQUETS à ${n}`;
+  return null;
+}
+// Autotest, joué à chaque vérification : la règle mord dans les deux sens.
+if (!ecartPlafond(155, 154) || !ecartPlafond(153, 154) || ecartPlafond(154, 154)) { console.error('INCONNU : autotest du plafond de paquets en échec'); process.exit(2); }
 
 // Licences compatibles avec la licence MIT du projet, sans obligation de copyleft.
 const ADMISES = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'Zlib', '(MIT AND Zlib)']);
@@ -82,7 +96,9 @@ function principal() {
   if (process.argv.includes('--verifier')) {
     const actuel = fs.existsSync(INVENTAIRE) ? fs.readFileSync(INVENTAIRE, 'utf-8') : '';
     if (actuel !== attendu) { console.error('prototype/LICENCES-DEPENDANCES.md n\'est pas à jour : lancer node scripts/inventaire-licences.js'); return 1; }
-    console.log(`OK : ${paquets.length} paquets, licences admises, inventaire à jour.`);
+    const ecart = ecartPlafond(paquets.length, PLAFOND_PAQUETS);
+    if (ecart) { console.error(ecart); return 1; }
+    console.log(`OK : ${paquets.length} paquets (plafond ${PLAFOND_PAQUETS}), licences admises, inventaire à jour.`);
     return 0;
   }
   fs.writeFileSync(INVENTAIRE, attendu);

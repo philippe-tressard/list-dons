@@ -6,7 +6,7 @@
 
 async function tabParams() {
   const c = $('#content');
-  const exercices = await api('GET', '/exercices');
+  const exercices = state.exercices; // lue par renderMain (ticket #41)
   const annees = [...new Set([...(exercices.length ? exercices.map((e) => e.annee) : []), state.year])].sort((a, b) => a - b);
   const baremes = await Promise.all(annees.map((an) => api('GET', '/baremes/' + an).catch((err) => ({ annee: an, ...nonEstimable(err) }))));
   const ref = baremes.find((b) => !b.refus);
