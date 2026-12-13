@@ -229,6 +229,7 @@ async function renderMain() {
     <nav class="tabs">
       ${[['dashboard', 'Tableau de bord'], ['benef', 'Bénéficiaires'], ['params', 'Paramètres']].map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k ? 'active' : ''}">${l}</button>`).join('')}
     </nav>
+    <div id="bandeau-sauvegarde" class="bandeau"></div>
     <main id="content"></main>
     <p class="disclaimer">Estimation indicative — ne remplace pas votre déclaration officielle ni un conseil fiscal.</p>
     <footer class="app-footer">
@@ -244,6 +245,7 @@ async function renderMain() {
     catch (e) { alert(e.message); }
   };
   app.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { state.tab = b.dataset.tab; renderMain(); });
+  afficherBandeauSauvegarde();
   if (state.tab === 'dashboard') await tabDashboard();
   else if (state.tab === 'benef') await tabBenef();
   else await tabParams();
@@ -706,35 +708,5 @@ function benefModal(benef) {
   };
 }
 
-// ---------- Paramètres ----------
-async function tabParams() {
-  const c = $('#content');
-  const exercices = await api('GET', '/exercices');
-  const annees = [...new Set([...(exercices.length ? exercices.map((e) => e.annee) : []), state.year])].sort((a, b) => a - b);
-  const baremes = await Promise.all(annees.map((an) => api('GET', '/baremes/' + an)));
-
-  const rows = baremes.map((b) => {
-    const g = b.regimes.ir_general, co = b.regimes.ir_coluche, pa = b.regimes.ir_partis;
-    const src = b.source !== b.annee ? `<span class="muted">(hérite de ${b.source})</span>` : '<span class="muted">(propre)</span>';
-    return `<tr>
-      <td data-label="Exercice">${b.annee} ${src}</td>
-      <td data-label="Intérêt général">${Math.round(g.taux * 100)} % · plafond ${Math.round(g.plafond.valeur * 100)} % du revenu</td>
-      <td data-label="Coluche">${Math.round(co.taux * 100)} % · plafond ${fmt(co.plafond.valeur)}</td>
-      <td data-label="Partis politiques">${Math.round(pa.taux * 100)} % · plafond ${fmt(pa.plafond.valeur)}, dans les ${Math.round(g.plafond.valeur * 100)} % du revenu</td>
-    </tr>`;
-  }).join('');
-
-  c.innerHTML = `
-    <div class="card">
-      <h2>Barèmes fiscaux par exercice</h2>
-      <p class="muted">Règles réellement appliquées à chacun de vos exercices. Une année sans barème propre hérite automatiquement du plus récent barème antérieur — jamais l'inverse : un changement de règle ne peut pas s'appliquer rétroactivement à un exercice déjà clos.</p>
-      <table class="responsive"><thead><tr><th>Exercice</th><th>Intérêt général</th><th>Coluche</th><th>Partis politiques</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="muted">Excédent des dons d’intérêt général et aux partis au-delà du plafond du revenu imposable : reportable sur ${baremes[0]?.reportAnnees ?? 5} ans sur votre déclaration officielle (non suivi automatiquement dans l'app — voir le tableau de bord de l'exercice concerné).</p>
-    </div>
-    <div class="card">
-      <h2>À propos</h2>
-      <p class="muted">List-dons. Moteur fiscal art. 200 CGI. Données stockées localement.</p>
-    </div>`;
-}
-
+// ---------- Paramètres : onglet-parametres.js · Sauvegarde : sauvegarde.js ----------
 render().catch((e) => { if (e.message !== 'auth') app.innerHTML = '<p style="padding:2rem">Erreur : ' + esc(e.message) + '</p>'; });
