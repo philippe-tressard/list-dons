@@ -8,10 +8,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const bcrypt = require('bcryptjs');
-const { demarrer } = require('./aide-serveur');
+const { demarrer, connecter, utilisateurDeTest } = require('./aide-serveur');
 
-const COMPTE = { identifiant: 'demo@list-dons.fr', motDePasse: 'mot-de-passe-de-test' };
 const DON = 'don-test';
 const DON_ANCIEN = 'don-ancien';
 const PDF = Buffer.from('%PDF-1.4\n% reçu fictif de test\n%%EOF\n', 'latin1');
@@ -25,7 +23,7 @@ let cookie;
 
 test.before(async () => {
   srv = await demarrer({
-    utilisateur: { identifiant: COMPTE.identifiant, hash: bcrypt.hashSync(COMPTE.motDePasse, 4) },
+    utilisateur: utilisateurDeTest(),
     exercices: [{ annee: 2025, revenuImposable: null, statut: 'en_cours' }],
     beneficiaires: [{ id: 'b1', nom: 'Association Alpha', identifiant: '', categorie: 'ir_general', habiliteRecu: true, notes: '', indicateurSuivi: 'neutre', archive: false }],
     appreciations: [],
@@ -36,12 +34,7 @@ test.before(async () => {
     ],
     recurrents: [],
   }, { 'fichier-ancien': HTML });
-  const r = await fetch(srv.url + '/api/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifiant: COMPTE.identifiant, password: COMPTE.motDePasse }),
-  });
-  assert.strictEqual(r.status, 200, 'connexion du compte de test');
-  cookie = r.headers.get('set-cookie').split(';')[0];
+  cookie = await connecter(srv);
 });
 test.after(() => srv && srv.arreter());
 

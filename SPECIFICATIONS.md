@@ -1,7 +1,7 @@
 # List-dons — Spécifications
 
 > Fichier central des spécifications. **Source de vérité unique**, mis à jour à chaque évolution.
-> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-11-05
+> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-13
 
 ---
 
@@ -53,6 +53,7 @@
 | 2026-12-13 | 3.12    | Claude | **Session et routes de compte durcies** (ticket #44, audit du 13/12/2026) : un seul module en décide, `prototype/lib/auth.js` (secret, jeton, cookie, limitation de débit, routes de compte) ; `server.js` le monte. (1) `GET /api/session` ne sert plus, sans connexion, que les clés déclarées `authenticated`, `hasAccount`, `version`. (2) Limitation **commune** par IP (8 essais / 15 min) : un échec de `/api/login`, chaque appel de `/api/forgot` et un échec de `/api/reset` comptent dans la même fenêtre. (3) Le jeton porte la **génération** du compte, incrémentée par `/api/reset` : les sessions ouvertes avec l'ancien mot de passe sont refusées ; un jeton antérieur (sans génération) vaut génération 0, le déploiement ne déconnecte personne. (4) `/api/logout` révoque **son** jeton (liste en mémoire, perdue au redémarrage) ; les autres appareils du foyer restent connectés. Test : `test/session.test.js`. |
 | 2026-12-13 | 3.13    | Claude | **Erreurs sans détail de l'installation** (ticket #46, audit du 13/12/2026) : un gestionnaire d'erreurs final, unique, dans `server.js` — le client reçoit `{ error }` (JSON illisible : 400 ; fichier de plus de 15 Mo : 413 avec un message lisible ; autre : 500 « Erreur interne du serveur. »), la pile ne va qu'au journal. L'image tourne en `NODE_ENV=production` (vérifié par le job « Image »). Les champs de compte (`identifiant`, `password`, `code`) doivent être du texte : une autre valeur rend 400, plus 500 (`lib/auth.js`). Test : `test/erreurs.test.js` ; le test de taille des reçus exige désormais 413. |
 | 2026-12-13 | 3.14    | Claude | **Fichiers de données privés, cookie `Secure` en HTTPS** (ticket #48, audit du 13/12/2026) : le serveur crée ses fichiers de données (base, secret de session, reçus) en 600 et ses dossiers en 700 (`process.umask` dans `server.js`) ; un secret existant est ramené à 600 au démarrage, sans être régénéré. Le cookie de session reçoit `Secure` quand la requête arrive en HTTPS (`req.secure`, sans `trust proxy`, qui rendrait l'IP falsifiable pour la limitation de débit) ; en HTTP sur le réseau local, il reste sans `Secure`, sans quoi la connexion deviendrait impossible. **Restent à décider** (ticket #48) : le service HTTPS lui-même et un conteneur non root. Test : `test/fichiers.test.js`. |
+| 2026-12-13 | 3.15    | Claude | **État de la sauvegarde visible dans l'application** (EF-066, tickets #28 et #43) : la sauvegarde nocturne avait échoué 39 nuits de suite sans que rien le dise. Le dossier des archives est monté en lecture seule dans le conteneur ; le serveur juge l'âge de la plus récente (`prototype/lib/sauvegarde.js`, même seuil de 26 h et même motif que `deploy/backup-listdons.sh`, tenus par un test) et l'écran l'affiche : bandeau sur tous les onglets si elle est en retard, absente ou d'état inconnu, ligne permanente dans Paramètres. Ce n'est pas une supervision (§11) : personne n'est prévenu s'il n'ouvre pas l'application. |
 
 ---
 
@@ -507,7 +508,7 @@ Les deux applications partagent la machine, **rien d'autre**. Invariants à resp
 - **CD / MEP** : `docker compose up --build -d` ; script d'**auto-déploiement** ; build sélectif + cache (option `--nocache`).
 - **Migrations** jouées automatiquement au démarrage.
 - **Observabilité** : endpoint `/api/health`, logs structurés (sans données personnelles), rotation des logs.
-- **Résilience — niveau SIMPLE (décidé)** : `restart: unless-stopped` suffit. **Pas** de monitoring/alerting/failover (surdimensionné pour un usage perso LAN, et réduit le risque d'interférence avec l'autre application). Un endpoint `/health` basique est admis, sans alerting.
+- **Résilience — niveau SIMPLE (décidé)** : `restart: unless-stopped` suffit. **Pas** de monitoring/alerting/failover (surdimensionné pour un usage perso LAN, et réduit le risque d'interférence avec l'autre application). Un endpoint `/health` basique est admis, sans alerting. L'application affiche en revanche l'âge de sa dernière sauvegarde (EF-066) : un constat à l'écran, sans canal ni dépendance extérieure.
 - **Sauvegardes (obligatoires)** : sauvegarde **quotidienne automatique** de la base JSON + reçus vers `~/list-dons/backups`, rotation, et **procédure de restauration testée** et documentée. C'est le vrai filet de sécurité d'un usage perso.
 - **Sécurité infra** : n'exposer que 80/443 ; SSH restreint au LAN ; mises à jour mensuelles.
 - **Documentation** : README, guide d'auto-hébergement, `.env.example`, CONTRIBUTING, SECURITY.

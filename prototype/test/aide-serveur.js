@@ -7,7 +7,24 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const net = require('net');
+const assert = require('node:assert');
 const { spawn } = require('child_process');
+const bcrypt = require('bcryptjs');
+
+// Le compte des tests (fictif, scripts/identites-fictives.json) : une seule écriture.
+const COMPTE = { identifiant: 'demo@list-dons.fr', motDePasse: 'mot-de-passe-de-test' };
+/** Le compte tel qu'il s'écrit dans `db.utilisateur` (coût bcrypt réduit : c'est un test). */
+const utilisateurDeTest = () => ({ identifiant: COMPTE.identifiant, hash: bcrypt.hashSync(COMPTE.motDePasse, 4) });
+
+/** Connecte le compte de test sur l'instance `srv` ; rend le cookie de session. */
+async function connecter(srv) {
+  const r = await fetch(srv.url + '/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifiant: COMPTE.identifiant, password: COMPTE.motDePasse }),
+  });
+  assert.strictEqual(r.status, 200, 'connexion du compte de test');
+  return r.headers.get('set-cookie').split(';')[0];
+}
 
 function portLibre() {
   return new Promise((ok, ko) => {
@@ -21,15 +38,16 @@ function portLibre() {
  * `fichiers` ({ nom: contenu }) ; rend { url, dossier, journal, arreter }.
  * `dossierExistant` : redémarre sur le dossier d'une instance arrêtée par
  * arreter({ garderDossier: true }) — `db` vaut alors null, la base est celle laissée.
+ * `options.env` : variables d'environnement en plus pour ce serveur.
  */
-async function demarrer(db, fichiers = {}, dossierExistant = null) {
+async function demarrer(db, fichiers = {}, dossierExistant = null, { env = {} } = {}) {
   const dossier = dossierExistant || fs.mkdtempSync(path.join(os.tmpdir(), 'listdons-test-'));
   fs.mkdirSync(path.join(dossier, 'uploads'), { recursive: true });
   for (const [nom, contenu] of Object.entries(fichiers)) fs.writeFileSync(path.join(dossier, 'uploads', nom), contenu);
   if (db) fs.writeFileSync(path.join(dossier, 'db.json'), JSON.stringify(db));
   const port = await portLibre();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(port), LISTDONS_DATA_DIR: dossier },
+    env: { ...process.env, ...env, PORT: String(port), LISTDONS_DATA_DIR: dossier },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let journal = '';
@@ -51,4 +69,4 @@ async function demarrer(db, fichiers = {}, dossierExistant = null) {
   };
 }
 
-module.exports = { demarrer };
+module.exports = { demarrer, connecter, utilisateurDeTest };

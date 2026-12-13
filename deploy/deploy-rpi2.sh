@@ -46,6 +46,15 @@ BEFORE_CONT="$(snap_hostachy)"; BEFORE_80="$(port_busy 80)"; BEFORE_443="$(port_
 info "conteneurs hostachy_* :"; echo "${BEFORE_CONT:-  (aucun)}" | sed 's/^/    /'
 info "port 80=$BEFORE_80  port 443=$BEFORE_443  health=$BEFORE_H"
 
+# --- Dossier des sauvegardes --------------------------------------------------
+# Monté en lecture seule dans le conteneur, qui y lit l'âge de la dernière archive
+# (bandeau de l'application, ticket #43). Il doit exister AVANT `up` et appartenir à ce
+# compte : créé par Docker, il serait à root, et la sauvegarde nocturne n'y écrirait plus.
+mkdir -p ../backups
+if [ ! -w ../backups ]; then
+  red "ABORT : ../backups n'est pas inscriptible par $(id -un) — la sauvegarde n'y écrirait pas."; exit 1
+fi
+
 # --- Déploiement (projet isolé) ---------------------------------------------
 echo "== Déploiement de List-dons (projet 'listdons', port $LISTDONS_PORT) =="
 docker compose -f "$COMPOSE" up -d --build
@@ -76,9 +85,9 @@ echo "Accès LAN : http://${IP:-<ip-du-rpi2>}:$LISTDONS_PORT"
 echo "État List-dons :"; docker compose -f "$COMPOSE" ps
 
 # --- Sauvegarde : la dernière archive est-elle récente et lisible ? ----------
-# Lu ici parce qu'un déploiement est le seul moment où quelqu'un lit ce contrôle :
-# List-dons n'a aucun canal d'alerte (ticket #28). Il vient APRÈS le déploiement et
-# le contrôle de 5Hostachy : il ne bloque ni l'un ni l'autre, il fait finir en échec.
+# Lu ici en plus de l'application, qui n'en montre que l'âge (bandeau, ticket #43) :
+# ce contrôle-ci RELIT l'archive. Il vient APRÈS le déploiement et le contrôle de
+# 5Hostachy : il ne bloque ni l'un ni l'autre, il fait finir en échec.
 echo "== Sauvegarde (dernière archive) =="
 if ! bash backup-listdons.sh --verifier; then
   red "!! List-dons est déployé, mais sa sauvegarde n'est pas à jour (ligne ci-dessus)."

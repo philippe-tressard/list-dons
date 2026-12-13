@@ -15,6 +15,7 @@ const fiscal = require('./lib/fiscal');
 const pdf = require('./lib/pdf');
 const justificatifs = require('./lib/justificatifs');
 const { creerAuth } = require('./lib/auth');
+const sauvegarde = require('./lib/sauvegarde');
 // Version servie, lue à un seul endroit : prouve après déploiement ce qui tourne (standards/08 §6).
 const { version: VERSION } = require('./package.json');
 
@@ -279,6 +280,10 @@ api.get('/rappel-n1', (req, res) => {
   res.json(lignes);
 });
 
+// État de la sauvegarde (ticket #43) : relu à chaque demande, jamais gardé en mémoire —
+// une archive arrivée ou disparue se voit au rendu suivant.
+api.get('/sauvegarde', (req, res) => res.json(sauvegarde.etat()));
+
 app.use('/api', api);
 
 // ---- IHM statique -------------------------------------------------------
@@ -316,5 +321,6 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(' List-dons (prototype) démarré');
   console.log(' Local  : http://localhost:' + PORT);
   console.log(' Compte : ' + (db.utilisateur ? db.utilisateur.identifiant : '(à créer au premier accès)'));
+  console.log(' Sauvegarde : ' + sauvegarde.resume());
   console.log('=================================================');
 });

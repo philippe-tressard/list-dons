@@ -21,6 +21,7 @@
 - **Récapitulatif des barèmes par exercice** (Paramètres) : règles réellement appliquées à chaque exercice et leur année source en cas d'héritage.
 - **Mode confidentialité (démo)** : anonymise bénéficiaires (`Bénéficiaire A/B/C…`) et masque (`*****`) tout montant saisi ou calculé, pour présenter l'app sans exposer de données réelles. Réversible.
 - **Pied de page** : copyright, licence, mentions légales (page publique dédiée).
+- **État de la sauvegarde** : un bandeau sur tous les onglets dès que la dernière archive a plus de 26 h, qu'il n'y en a aucune ou que le dossier est illisible ; l'onglet Paramètres le donne en permanence. Le serveur lit le dossier déclaré par `LISTDONS_BACKUP_DIR` (noms et dates, jamais le contenu).
 - **Robustesse (mise en production)** : **écriture atomique** de la base (fichier temporaire + `fsync` + `rename`) avec **filet `.bak`** anti-corruption (récupération automatique si `db.json` est illisible, ex. coupure de courant) ; **rate-limiting + verrouillage temporaire** de la connexion ; **en-têtes de sécurité** (CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) ; **validation serveur** stricte (montant, date, catégorie, fréquence, existence du bénéficiaire).
 
 ## Lancer
@@ -35,6 +36,7 @@ Puis ouvrir **http://localhost:8080** (accessible aussi depuis le LAN).
 Au premier lancement, créez votre compte.
 
 Variable `PORT` pour changer de port (défaut 8080). Données dans `prototype/data/` (non versionné).
+Variable `LISTDONS_BACKUP_DIR` : le dossier où `deploy/backup-listdons.sh` pose ses archives. Sans elle, l'application affiche « Sauvegarde : état inconnu » — c'est le cas d'un lancement local.
 
 ## Vérifier le moteur fiscal
 

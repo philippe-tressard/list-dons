@@ -28,7 +28,7 @@ Navigateur (LAN)
 | **caddy (dédié, prévu)** | Reverse proxy + TLS interne + headers de sécurité. Ports non conflictuels. |
 | **Fichier JSON** | Données (exercices, bénéficiaires, dons, barèmes, métadonnées justificatifs) — écriture atomique + filet `.bak`. |
 | **uploads/** | Fichiers justificatifs (hors base). |
-| **backups/** | Sauvegardes quotidiennes (base + uploads). |
+| **backups/** | Sauvegardes quotidiennes (base + uploads). Monté en lecture seule dans l'app, qui en affiche la fraîcheur (EF-066). |
 
 ## Décisions structurantes
 
