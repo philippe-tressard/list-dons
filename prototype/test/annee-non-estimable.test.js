@@ -32,14 +32,13 @@ test(`un don de ${AVANT} est accepté, crée son exercice, et son barème se ref
 async function rendreParametres(exercices) {
   const contenu = {};
   const api = async (m, route) => {
-    if (route === '/exercices') return exercices.map((annee) => ({ annee }));
     const an = Number(route.split('/').pop());
     const refus = fiscal.refusEstimation(an);
     if (refus) throw new Error(refus.message);
     const b = fiscal.baremePour(an);
     return { annee: an, source: fiscal.anneeSourceBareme(an), premierMillesime: fiscal.PREMIER_MILLESIME, regimes: b.regimes, reportAnnees: b.report_annees };
   };
-  const ctx = vm.createContext({ window: { partage: require('../public/partage') }, document: {}, $: () => contenu, api, state: { year: exercices[0] }, etatSauvegarde: async () => ({}), carteSauvegarde: () => '' });
+  const ctx = vm.createContext({ window: { partage: require('../public/partage') }, document: {}, $: () => contenu, api, state: { year: exercices[0], exercices: exercices.map((annee) => ({ annee })) }, etatSauvegarde: async () => ({}), carteSauvegarde: () => '' });
   for (const f of ['gabarits.js', 'onglet-parametres.js']) vm.runInContext(lire(f), ctx, { filename: f });
   await vm.runInContext('tabParams()', ctx);
   return contenu.innerHTML;
