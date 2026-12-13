@@ -10,7 +10,7 @@
  */
 const dates = require('./dates');
 const fiscal = require('./fiscal');
-const { MOYENS, SUIVI } = require('../public/partage');
+const { MOYENS, SUIVI, lienWeb } = require('../public/partage');
 
 // Euros avec au plus deux décimales, virgule ou point ; pas d'espace, de signe ni d'exposant.
 const MONTANT = /^(\d{1,9})(?:[.,](\d{1,2}))?$/;
@@ -33,6 +33,8 @@ const texte = (max, { rogner = false, nonVide = false } = {}) => (v) => {
 const booleen = (v) => (typeof v === 'boolean' ? v : INVALIDE);
 const parmi = (liste) => (v) => (liste.includes(v) ? v : INVALIDE);
 const date = (v) => (dates.dateValide(v) ? v : INVALIDE);
+// Site web : vide, ou une adresse http(s) (sans schéma, elle devient https) — jamais un autre schéma.
+const siteWeb = (v) => (typeof v !== 'string' || v.length > 500 ? INVALIDE : !v.trim() ? '' : lienWeb(v) ?? INVALIDE);
 const montantPositif = (v) => { const c = montantCents(v); return c === null || c <= 0 ? INVALIDE : c; };
 // Revenu imposable : facultatif, vide = non renseigné.
 const montantFacultatif = (v) => { if (v === '' || v === null) return null; const c = montantCents(v); return c === null ? INVALIDE : c; };
@@ -58,7 +60,7 @@ const ENTITES = {
       habiliteRecu: { regle: booleen, defaut: false, message: 'Habilitation à délivrer des reçus invalide' },
       adresse: libre(500, 'Adresse invalide'),
       telephone: libre(50, 'Téléphone invalide'),
-      siteWeb: libre(500, 'Site web invalide'),
+      siteWeb: { regle: siteWeb, defaut: '', message: 'Site web invalide (adresse http ou https attendue)' },
       email: libre(200, 'Courriel invalide'),
       notes: libre(5000, 'Notes invalides'),
       indicateurSuivi: { regle: parmi(Object.keys(SUIVI)), defaut: 'neutre', message: 'Indicateur de suivi invalide' },

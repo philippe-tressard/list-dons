@@ -602,7 +602,7 @@ async function tabBenef() {
 }
 function contactCell(b) {
   const parts = [];
-  if (b.siteWeb) parts.push(`<a href="${esc(b.siteWeb)}" target="_blank" rel="noopener">🌐</a>`);
+  if (b.siteWeb) parts.push(lienSite(b.siteWeb, `<span title="${esc(b.siteWeb)}">🌐</span>`));
   if (b.email) parts.push(`<a href="mailto:${esc(b.email)}">✉️</a>`);
   if (b.telephone) parts.push(`<span title="${esc(b.telephone)}">📞</span>`);
   if (b.adresse) parts.push(`<span title="${esc(b.adresse)}">📍</span>`);
@@ -617,7 +617,7 @@ function benefDetail(b) {
     ['Habilité à délivrer des reçus', b.habiliteRecu ? 'Oui' : 'Non'],
     ['Adresse', ouVide(b.adresse)],
     ['Téléphone', ouVide(b.telephone, (t) => `<a href="tel:${esc(t)}">${esc(t)}</a>`)],
-    ['Site web', ouVide(b.siteWeb, (u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`)],
+    ['Site web', ouVide(b.siteWeb, (u) => lienSite(u, esc(u)))],
     ['Email', ouVide(b.email, (m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`)],
     ['Notes', ouVide(b.notes)],
     ['Statut', b.archive ? 'Archivé' : 'Actif'],

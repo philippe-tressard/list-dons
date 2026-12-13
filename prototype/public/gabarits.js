@@ -3,7 +3,7 @@
 // Chargé avant app.js ; lit `state` (app.js) au moment de l'appel, jamais au chargement.
 
 // Écrits une fois (public/partage.js) : listes fermées, formateur de montant, avertissement.
-const { MOYENS, SUIVI, fmtEuros, AVERTISSEMENT } = window.partage;
+const { MOYENS, SUIVI, fmtEuros, AVERTISSEMENT, lienWeb } = window.partage;
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Catégories de l'exercice affiché, avec taux et case 2042 lus dans son barème (ticket #38).
@@ -30,4 +30,11 @@ function lignesCliquables(c, cle, liste, ouvrir) {
     const x = liste.find((o) => o.id === tr.dataset[cle]);
     if (x) ouvrir(x);
   });
+}
+
+// Site web d'un bénéficiaire : un lien seulement pour une adresse que partage.lienWeb accepte
+// (http ou https) ; toute autre valeur, même déjà enregistrée, reste du texte non cliquable.
+function lienSite(valeur, contenu) {
+  const href = lienWeb(valeur);
+  return href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${contenu}</a>` : contenu;
 }
