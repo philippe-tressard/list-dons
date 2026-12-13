@@ -12,6 +12,11 @@
 #    les lit dans ~/.claude/projets.json ; recopiés ici, ils avaient divergé (chemins
 #    Windows restés après le passage au Mac). Le script est exécuté, pas relu.
 #
+# 3. Modes et lancements (#28, standards/08 §3) : un fichier à shebang est en 100755
+#    dans l'index, et lui seul ; une ligne de cron écrite dans le dépôt lance son
+#    script par `bash`. Un script de sauvegarde copié en 100644 sur le nœud, lancé
+#    tel quel par le cron, a échoué 39 nuits de suite sans que rien le dise.
+#
 # Aucun cas jugé n'est pas un succès : c'est le test qui n'a pas tourné.
 #
 #     bash scripts/tester-outillage.sh
@@ -31,9 +36,9 @@ echoue() { ko=$((ko+1)); echo "KO : $1" >&2; }
 gitj() { git -c user.name=essai -c user.email= -c init.defaultBranch=main -c commit.gpgsign=false "$@"; }
 
 # ── 1. Le hook pre-commit ─────────────────────────────────────────────────────
-mode=$(git -C "$RACINE" ls-files -s .githooks/pre-commit | cut -d' ' -f1)
-if [ "$mode" = "100755" ]; then reussi; else
-  echoue ".githooks/pre-commit non versionné en 100755 (mode : « ${mode:-absent} »)"; fi
+# Son mode est jugé avec celui de tous les fichiers à shebang (§ 3) ; ici, sa présence.
+if git -C "$RACINE" ls-files --error-unmatch .githooks/pre-commit >/dev/null 2>&1; then reussi; else
+  echoue ".githooks/pre-commit n'est pas versionné"; fi
 
 # Un dépôt d'origine nu et un clone armé comme le poste (core.hooksPath relatif).
 preparer() {
@@ -110,6 +115,80 @@ done
 git -C "$TMP/clone" config --unset core.hooksPath
 if grep -qE '^ *⚠️ *Hooks git *: NON armés' <<<"$(rapport)"; then reussi; else
   echoue "env-report : un clone non armé n'est pas signalé"; fi
+
+# ── 3. Modes des fichiers versionnés, lancement des tâches planifiées ─────────
+# ecarts_modes <dépôt> : une ligne par écart, puis « lus=N » — zéro fichier lu n'est
+# pas zéro écart. Le mode est celui de l'INDEX (ce que git versionne et que la copie
+# vers le nœud transporte) ; le shebang est lu dans l'arbre de travail, identique à
+# l'index dans la CI.
+ecarts_modes() {
+  local depot="$1" mode _objet _etage chemin debut lus=0
+  while read -r mode _objet _etage chemin; do
+    case "$mode" in 100644|100755) ;; *) continue ;; esac   # ni lien ni sous-module
+    [ -f "$depot/$chemin" ] || { echo "  $chemin : listé par git, illisible ici (INCONNU)"; continue; }
+    lus=$((lus+1))
+    debut=$(head -c 2 "$depot/$chemin" | tr -d '\0')
+    if [ "$debut" = '#!' ] && [ "$mode" != 100755 ]; then
+      echo "  $chemin : shebang, mais mode $mode — git update-index --chmod=+x $chemin && chmod +x $chemin"; fi
+    if [ "$debut" != '#!' ] && [ "$mode" = 100755 ]; then
+      echo "  $chemin : exécutable (100755) sans shebang"; fi
+  done < <(git -C "$depot" -c core.quotepath=off ls-files -s)
+  echo "lus=$lus"
+}
+# verdict_modes <dépôt> → conforme | écart | inconnu ; le détail est dans $TMP/modes.
+verdict_modes() {
+  ecarts_modes "$1" > "$TMP/modes"
+  if grep -qx 'lus=0' "$TMP/modes"; then echo inconnu
+  elif [ "$(grep -vc '^lus=' "$TMP/modes")" -gt 0 ]; then echo écart
+  else echo conforme; fi
+}
+
+# Le contrôle mord-il ? Trois dépôts jetables, avant de juger le vrai.
+cas_modes() { # cas_modes <libellé> <verdict attendu> <préparation dans le dépôt jetable>
+  local obtenu
+  rm -rf "$TMP/jetable" && gitj init -q "$TMP/jetable" \
+    && ( cd "$TMP/jetable" && eval "$3" ) >"$TMP/sortie" 2>&1 \
+    || { echoue "modes « $1 » : dépôt jetable non construit (INCONNU)"; sed 's/^/    /' "$TMP/sortie" >&2; return; }
+  obtenu=$(verdict_modes "$TMP/jetable")
+  if [ "$obtenu" = "$2" ]; then reussi; else
+    echoue "modes « $1 » : attendu $2, obtenu $obtenu"; sed 's/^/    /' "$TMP/modes" >&2; fi
+}
+cas_modes "shebang en 100644"        écart    "printf '#!/bin/sh\n' > a.sh && git add a.sh && git update-index --chmod=-x a.sh"
+cas_modes "100755 sans shebang"      écart    "echo texte > b && git add b && git update-index --chmod=+x b"
+cas_modes "shebang en 100755, texte en 100644" conforme \
+  "printf '#!/bin/sh\n' > a.sh && echo texte > b && git add a.sh b && git update-index --chmod=+x a.sh && git update-index --chmod=-x b"
+cas_modes "dépôt sans fichier"       inconnu  ":"
+
+case "$(verdict_modes "$RACINE")" in
+  conforme) reussi ;;
+  inconnu)  echoue "modes : aucun fichier versionné lu (INCONNU)" ;;
+  *)        echoue "modes : un fichier à shebang est en 100755 dans l'index, et lui seul"
+            grep -v '^lus=' "$TMP/modes" >&2 ;;
+esac
+
+# Une tâche planifiée lance son script par `bash` : la ligne tient alors même si une
+# copie (rsync, scp, archive) a perdu le bit d'exécution. cron_directs lit des lignes
+# « fichier:n°:texte » et rend celles dont la commande, après les cinq champs de
+# planification, ne commence pas par `bash `.
+CHAMPS_CRON='([0-9*/,-]+[[:space:]]+){5}'
+cron_directs() { grep -vE "^[^:]*:[0-9]+:[[:space:]#]*${CHAMPS_CRON}bash[[:space:]]"; }
+lignes_cron()  { git -C "$1" grep -nIE "^[[:space:]#]*${CHAMPS_CRON}[^[:space:]]" -- . 2>/dev/null; }
+
+# Les lignes d'essai sont fabriquées : écrites telles quelles ici, ce fichier se
+# signalerait lui-même.
+essai_cron() { printf 'doc.md:1:%s %s * * * %s >> journal 2>&1\n' 15 4 "$1"; }
+if [ -n "$(essai_cron '$HOME/app/sauver.sh' | cron_directs)" ]; then reussi; else
+  echoue "cron : un script lancé directement doit être signalé"; fi
+if [ -z "$(essai_cron 'bash $HOME/app/sauver.sh' | cron_directs)" ]; then reussi; else
+  echoue "cron : un script lancé par bash ne doit pas être signalé"; fi
+
+planifiees=$(lignes_cron "$RACINE")
+if [ -z "$planifiees" ]; then
+  echoue "cron : aucune ligne de planification lue dans le dépôt (INCONNU) — deploy/README.md en documente une"
+elif directes=$(cron_directs <<<"$planifiees") && [ -n "$directes" ]; then
+  echoue "cron : ces lignes lancent leur script sans \`bash\` — il cesse de tourner si le fichier perd son bit d'exécution"
+  sed 's/^/    /' <<<"$directes" >&2
+else reussi; fi
 
 echo "tester-outillage : $ok OK, $ko KO"
 [ "$ok" -gt 0 ] || { echo "KO : aucun cas jugé — le test n'a pas tourné" >&2; exit 1; }
