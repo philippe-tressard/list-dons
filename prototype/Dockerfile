@@ -9,7 +9,8 @@ RUN npm ci --omit=dev
 COPY . .
 RUN mkdir -p /app/data
 
-ENV PORT=8080
+# production : Express ne sert jamais la pile d'une erreur (claude-config#777).
+ENV PORT=8080 NODE_ENV=production
 EXPOSE 8080
 
 # Healthcheck simple (sans dépendance externe)

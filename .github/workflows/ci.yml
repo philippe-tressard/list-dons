@@ -55,6 +55,11 @@ jobs:
             || { echo "INCONNU : /app/server.js absent, l'image n'est pas celle attendue."; exit 1; }
           docker run --rm --entrypoint sh listdons-ci -c 'test ! -e /app/seed.js && test ! -e /app/test' \
             || { echo "seed.js ou test/ présent dans l'image de production (ticket #7)."; exit 1; }
+      - name: L'image tourne en NODE_ENV=production
+        run: |
+          # Hors production, Express sert la pile d'une erreur non rattrapée (claude-config#777).
+          mode=$(docker run --rm --entrypoint sh listdons-ci -c 'printf %s "$NODE_ENV"')
+          [ "$mode" = production ] || { echo "NODE_ENV='${mode}' dans l'image, production attendu."; exit 1; }
 
   licences:
     name: Licences (REUSE, inventaire des dépendances)
