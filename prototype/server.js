@@ -17,7 +17,8 @@ const justificatifs = require('./lib/justificatifs');
 const { creerAuth } = require('./lib/auth');
 const sauvegarde = require('./lib/sauvegarde');
 const dates = require('./lib/dates');
-const { valider } = require('./lib/validation');
+const { valider, MESSAGES } = require('./lib/validation');
+const { nouveauDon } = require('./lib/dons');
 // Version servie, lue à un seul endroit : prouve après déploiement ce qui tourne (standards/08 §6).
 const { version: VERSION } = require('./package.json');
 
@@ -55,6 +56,19 @@ const auth = creerAuth({ store, version: VERSION });
 app.use('/api', auth.routeur);
 
 // ---- API protégée -------------------------------------------------------
+// Aides des routes, écrites une fois (ticket #37) : recherche, refus, dons enrichis.
+const refuser = (res, code, message) => res.status(code).json(typeof message === 'string' ? { error: message } : message);
+const parId = (liste, id) => liste.find((x) => x.id === id);
+const exerciceDe = (db, annee) => db.exercices.find((e) => e.annee === annee);
+const benefDe = (db, id) => parId(db.beneficiaires, id);
+const catDe = (db, beneficiaireId) => benefDe(db, beneficiaireId)?.categorie || 'ir_general';
+/** Dons d'une année (toutes si null), chacun avec son bénéficiaire, dans l'ordre demandé. */
+const donsEnrichis = (db, annee, ordre = 1) => db.dons.filter((d) => annee === null || d.annee === annee)
+  .sort((a, b) => (a.date < b.date ? -ordre : ordre))
+  .map((d) => ({ ...d, beneficiaire: benefDe(db, d.beneficiaireId) || null }));
+/** Refus 400 si la valeur lue désigne un bénéficiaire qui n'existe pas, sinon null. */
+const refusBenef = (db, valeurs) => ('beneficiaireId' in valeurs && !benefDe(db, valeurs.beneficiaireId) ? MESSAGES.beneficiaireInconnu : null);
+
 const api = express.Router();
 api.use(auth.requireAuth);
 
@@ -66,7 +80,7 @@ const anneeDe = (v) => (/^\d{4}$/.test(String(v ?? '')) ? Number(v) : null);
 const ANNEE_INVALIDE = { error: 'Année invalide' };
 function poserAnnee(valeur, req, res, next) {
   req.annee = anneeDe(valeur);
-  if (req.annee === null) return res.status(400).json(ANNEE_INVALIDE);
+  if (req.annee === null) return refuser(res, 400, ANNEE_INVALIDE);
   next();
 }
 api.param('annee', (req, res, next, valeur) => poserAnnee(valeur, req, res, next));
@@ -75,7 +89,7 @@ const anneeEnRequete = ({ facultative = false } = {}) => (req, res, next) => {
   poserAnnee(req.query.annee, req, res, next);
 };
 function exigerBareme(req, res, next) {
-  if (!fiscal.baremePour(req.annee)) return res.status(422).json({ error: fiscal.messageNonEstimable(req.annee) });
+  if (!fiscal.baremePour(req.annee)) return refuser(res, 422, fiscal.messageNonEstimable(req.annee));
   next();
 }
 /** Refus d'une année d'exercice à créer (exercice, dons récurrents), ou null si elle convient. */
@@ -101,19 +115,19 @@ api.post('/exercices', (req, res) => {
   const db = store.get();
   const annee = anneeDe(req.body.annee);
   const refus = refusAnneeACreer(annee);
-  if (refus) return res.status(400).json(refus);
-  if (db.exercices.find((e) => e.annee === annee)) return res.status(400).json({ error: 'Exercice déjà existant' });
+  if (refus) return refuser(res, 400, refus);
+  if (exerciceDe(db, annee)) return refuser(res, 400, 'Exercice déjà existant');
   const v = valider('exercice', req.body);
-  if (v.erreur) return res.status(400).json({ error: v.erreur });
+  if (v.erreur) return refuser(res, 400, v.erreur);
   const ex = { annee, revenuImposable: v.valeurs.revenuImposable, statut: 'en_cours' };
   db.exercices.push(ex); store.save(); res.json(ex);
 });
 api.patch('/exercices/:annee', (req, res) => {
   const db = store.get();
-  const ex = db.exercices.find((e) => e.annee === req.annee);
-  if (!ex) return res.status(404).json({ error: 'Introuvable' });
+  const ex = exerciceDe(db, req.annee);
+  if (!ex) return refuser(res, 404, MESSAGES.introuvable);
   const v = valider('exercice', req.body, { partiel: true });
-  if (v.erreur) return res.status(400).json({ error: v.erreur });
+  if (v.erreur) return refuser(res, 400, v.erreur);
   Object.assign(ex, v.valeurs);
   if ('statut' in req.body) ex.statut = req.body.statut;
   store.save(); res.json(ex);
@@ -124,16 +138,16 @@ api.get('/beneficiaires', (req, res) => res.json(store.get().beneficiaires.filte
 api.post('/beneficiaires', (req, res) => {
   const db = store.get();
   const v = valider('beneficiaire', req.body);
-  if (v.erreur) return res.status(400).json({ error: v.erreur });
+  if (v.erreur) return refuser(res, 400, v.erreur);
   const b = { id: store.uid(), ...v.valeurs };
   db.beneficiaires.push(b); store.save(); res.json(b);
 });
 api.patch('/beneficiaires/:id', (req, res) => {
   const db = store.get();
-  const b = db.beneficiaires.find((x) => x.id === req.params.id);
-  if (!b) return res.status(404).json({ error: 'Introuvable' });
+  const b = benefDe(db, req.params.id);
+  if (!b) return refuser(res, 404, MESSAGES.introuvable);
   const v = valider('beneficiaire', req.body, { partiel: true });
-  if (v.erreur) return res.status(400).json({ error: v.erreur });
+  if (v.erreur) return refuser(res, 400, v.erreur);
   Object.assign(b, v.valeurs);
   store.save(); res.json(b);
 });
@@ -145,33 +159,28 @@ api.post('/beneficiaires/:id/appreciations', (req, res) => {
 });
 
 // Dons
-function catDe(db, beneficiaireId) { return db.beneficiaires.find((b) => b.id === beneficiaireId)?.categorie || 'ir_general'; }
 api.get('/dons', anneeEnRequete({ facultative: true }), (req, res) => {
   const db = store.get();
-  const annee = req.annee;
-  const dons = db.dons.filter((d) => annee === null || d.annee === annee).sort((a, b) => (a.date < b.date ? 1 : -1))
-    .map((d) => ({ ...d, beneficiaire: db.beneficiaires.find((b) => b.id === d.beneficiaireId) || null }));
-  res.json(dons);
+  res.json(donsEnrichis(db, req.annee, -1));
 });
 api.post('/dons', (req, res) => {
   const db = store.get();
   const v = valider('don', req.body);
-  if (v.erreur) return res.status(400).json({ error: v.erreur });
-  if (!db.beneficiaires.find((b) => b.id === v.valeurs.beneficiaireId)) return res.status(400).json({ error: 'Bénéficiaire inconnu' });
-  const annee = dates.anneeDeDate(v.valeurs.date);
-  const d = { id: store.uid(), annee, ...v.valeurs, recurrentId: null, justificatifs: [] };
+  const refus = v.erreur || refusBenef(db, v.valeurs);
+  if (refus) return refuser(res, 400, refus);
+  const d = nouveauDon(v.valeurs);
   db.dons.push(d);
-  if (!db.exercices.find((e) => e.annee === annee)) db.exercices.push({ annee, revenuImposable: null, statut: 'en_cours' });
+  if (!exerciceDe(db, d.annee)) db.exercices.push({ annee: d.annee, revenuImposable: null, statut: 'en_cours' });
   store.save(); res.json(d);
 });
 api.patch('/dons/:id', (req, res) => {
   const db = store.get();
-  const d = db.dons.find((x) => x.id === req.params.id);
-  if (!d) return res.status(404).json({ error: 'Introuvable' });
+  const d = parId(db.dons, req.params.id);
+  if (!d) return refuser(res, 404, MESSAGES.introuvable);
   // Tout se vérifie avant d'écrire : un refus ne laisse aucune modification partielle (ticket #34).
   const v = valider('don', req.body, { partiel: true });
-  if (v.erreur) return res.status(400).json({ error: v.erreur });
-  if ('beneficiaireId' in v.valeurs && !db.beneficiaires.find((b) => b.id === v.valeurs.beneficiaireId)) return res.status(400).json({ error: 'Bénéficiaire inconnu' });
+  const refus = v.erreur || refusBenef(db, v.valeurs);
+  if (refus) return refuser(res, 400, refus);
   Object.assign(d, v.valeurs);
   if ('date' in v.valeurs) d.annee = dates.anneeDeDate(d.date);
   store.save(); res.json(d);
@@ -180,7 +189,7 @@ api.delete('/dons/:id', (req, res) => {
   const db = store.get();
   // Suppression complète : les reçus du don partent avec lui (ticket #35). La base d'abord :
   // un effacement qui échoue laisse un orphelin, compté au démarrage, jamais un don sans fichier.
-  const recus = db.dons.find((x) => x.id === req.params.id)?.justificatifs;
+  const recus = parId(db.dons, req.params.id)?.justificatifs;
   db.dons = db.dons.filter((x) => x.id !== req.params.id);
   store.save();
   justificatifs.retirerFichiers(store.UPLOAD_DIR, recus);
@@ -191,26 +200,24 @@ api.delete('/dons/:id', (req, res) => {
 api.post('/recurrents', (req, res) => {
   const db = store.get();
   const v = valider('recurrent', req.body);
-  if (v.erreur) return res.status(400).json({ error: v.erreur });
-  const { beneficiaireId, frequence, dateDebut } = v.valeurs;
-  if (!db.beneficiaires.find((b) => b.id === beneficiaireId)) return res.status(400).json({ error: 'Bénéficiaire inconnu' });
   const anneeInt = anneeDe(req.body.annee);
-  const refus = refusAnneeACreer(anneeInt);
-  if (refus) return res.status(400).json(refus);
+  const refus = v.erreur || refusBenef(db, v.valeurs) || refusAnneeACreer(anneeInt);
+  if (refus) return refuser(res, 400, refus);
+  const { beneficiaireId, frequence, dateDebut } = v.valeurs;
   const rec = { id: store.uid(), ...v.valeurs, dateFin: null, statut: 'actif' };
   db.recurrents.push(rec);
   const pas = { mensuel: 1, trimestriel: 3, annuel: 12 }[frequence] || 1;
   // Dates civiles (lib/dates.js, ticket #30) : chaque échéance tombe dans l'exercice demandé.
   const echeances = dates.echeances(dateDebut, pas, anneeInt, dates.aujourdhui());
   for (const date of echeances) {
-    db.dons.push({ id: store.uid(), annee: dates.anneeDeDate(date), beneficiaireId, date, montant: rec.montant, moyen: rec.moyen, numeroRecu: '', note: 'Échéance ' + frequence, recurrentId: rec.id, justificatifs: [] });
+    db.dons.push(nouveauDon({ beneficiaireId, date, montant: rec.montant, moyen: rec.moyen, note: 'Échéance ' + frequence, recurrentId: rec.id }));
   }
   store.save(); res.json({ recurrent: rec, versementsGeneres: echeances.length });
 });
 api.post('/recurrents/:id/arreter', (req, res) => {
   const db = store.get();
-  const rec = db.recurrents.find((r) => r.id === req.params.id);
-  if (!rec) return res.status(404).json({ error: 'Introuvable' });
+  const rec = parId(db.recurrents, req.params.id);
+  if (!rec) return refuser(res, 404, MESSAGES.introuvable);
   rec.statut = 'arrete'; rec.dateFin = dates.aujourdhui();
   store.save(); res.json({ ok: true, rappel: "Pensez à résilier aussi le prélèvement réel auprès de l'organisme / la banque." });
 });
@@ -218,22 +225,21 @@ api.post('/recurrents/:id/arreter', (req, res) => {
 // Justificatifs
 api.post('/dons/:id/justificatifs', upload.single('fichier'), (req, res) => {
   const db = store.get();
-  const d = db.dons.find((x) => x.id === req.params.id);
+  const d = parId(db.dons, req.params.id);
   // multer a déjà écrit le fichier : toute sortie en erreur l'efface (ticket #35).
   const effacerEnvoi = () => req.file && justificatifs.retirerFichiers(store.UPLOAD_DIR, [{ fichier: req.file.filename }]);
-  if (!d) { effacerEnvoi(); return res.status(404).json({ error: 'Don introuvable' }); }
-  if (!req.file) return res.status(400).json({ error: 'Aucun fichier' });
+  if (!d) { effacerEnvoi(); return refuser(res, 404, MESSAGES.donIntrouvable); }
+  if (!req.file) return refuser(res, 400, 'Aucun fichier');
   // Le type se lit dans les octets, jamais dans ce qu'annonce le client (ticket #17).
   let type;
   try { type = justificatifs.typeDuFichier(req.file.path); } catch (e) { effacerEnvoi(); throw e; }
-  if (!type) { effacerEnvoi(); return res.status(415).json({ error: justificatifs.MESSAGE_REFUS }); }
+  if (!type) { effacerEnvoi(); return refuser(res, 415, justificatifs.MESSAGE_REFUS); }
   const j = { id: store.uid(), nom: req.file.originalname, fichier: path.basename(req.file.path), type };
   d.justificatifs.push(j); store.save(); res.json(j);
 });
 api.get('/justificatifs/:donId/:jId', (req, res) => {
   const db = store.get();
-  const d = db.dons.find((x) => x.id === req.params.donId);
-  const j = d?.justificatifs.find((x) => x.id === req.params.jId);
+  const j = parId(parId(db.dons, req.params.donId)?.justificatifs || [], req.params.jId);
   if (!j) return res.status(404).end();
   // Toujours en pièce jointe, avec le type contrôlé : ni l'extension du nom ni un type
   // annoncé avant le contrôle ne décident de la façon dont le navigateur l'interprète.
@@ -241,10 +247,10 @@ api.get('/justificatifs/:donId/:jId', (req, res) => {
 });
 api.delete('/dons/:donId/justificatifs/:jId', (req, res) => {
   const db = store.get();
-  const d = db.dons.find((x) => x.id === req.params.donId);
-  if (!d) return res.status(404).json({ error: 'Don introuvable' });
-  const j = d.justificatifs.find((x) => x.id === req.params.jId);
-  if (!j) return res.status(404).json({ error: 'Justificatif introuvable' });
+  const d = parId(db.dons, req.params.donId);
+  if (!d) return refuser(res, 404, MESSAGES.donIntrouvable);
+  const j = parId(d.justificatifs, req.params.jId);
+  if (!j) return refuser(res, 404, 'Justificatif introuvable');
   d.justificatifs = d.justificatifs.filter((x) => x.id !== j.id);
   store.save();
   justificatifs.retirerFichiers(store.UPLOAD_DIR, [j]);
@@ -255,7 +261,7 @@ api.delete('/dons/:donId/justificatifs/:jId', (req, res) => {
 api.get('/estimation', anneeEnRequete(), exigerBareme, (req, res) => {
   const db = store.get();
   const annee = req.annee;
-  const ex = db.exercices.find((e) => e.annee === annee);
+  const ex = exerciceDe(db, annee);
   const dons = db.dons.filter((d) => d.annee === annee).map((d) => ({ montant: d.montant, categorie: catDe(db, d.beneficiaireId) }));
   res.json(fiscal.estimer(dons, ex?.revenuImposable || null, annee));
 });
@@ -264,9 +270,8 @@ api.get('/estimation', anneeEnRequete(), exigerBareme, (req, res) => {
 api.get('/exercices/:annee/pdf', exigerBareme, async (req, res) => {
   const db = store.get();
   const annee = req.annee;
-  const ex = db.exercices.find((e) => e.annee === annee);
-  const dons = db.dons.filter((d) => d.annee === annee).sort((a, b) => (a.date < b.date ? -1 : 1))
-    .map((d) => ({ ...d, beneficiaire: db.beneficiaires.find((b) => b.id === d.beneficiaireId) || null }));
+  const ex = exerciceDe(db, annee);
+  const dons = donsEnrichis(db, annee);
   const estimation = fiscal.estimer(dons.map((d) => ({ montant: d.montant, categorie: catDe(db, d.beneficiaireId) })), ex?.revenuImposable || null, annee);
   try {
     await pdf.genererRecapitulatif(res, { annee, identifiant: db.utilisateur.identifiant, dons, estimation, uploadDir: store.UPLOAD_DIR });
@@ -288,7 +293,7 @@ api.get('/rappel-n1', anneeEnRequete(), (req, res) => {
   const n1 = totalPar(annee - 1), n = totalPar(annee);
   const ids = new Set([...Object.keys(n1), ...Object.keys(n)]);
   const lignes = [...ids].map((id) => {
-    const b = db.beneficiaires.find((x) => x.id === id);
+    const b = benefDe(db, id);
     const mN1 = n1[id] || 0, mN = n[id] || 0;
     let statut = 'reconduit'; if (!mN1) statut = 'nouveau'; else if (!mN) statut = 'non_renouvele';
     return { beneficiaire: b, montantN1: mN1, montantN: mN, statut };
