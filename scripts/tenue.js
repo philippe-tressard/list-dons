@@ -26,9 +26,9 @@ const { execFileSync } = require('child_process');
 const RACINE = path.join(__dirname, '..');
 const LIMITE = 500;
 // Fichier → plafond (sa taille le jour où il a été déclaré). Ne monte jamais.
-const PLAFONDS = {
-  'prototype/public/app.js': 553, // découpe au fil des lots (#33)
-};
+// Vide depuis le 13/12/2026 : app.js est passé sous 500 lignes (ticket #33). Un fichier qui
+// dépasse se découpe ; le déclarer ici demande une décision écrite dans la PR.
+const PLAFONDS = {};
 // Route « MÉTHODE /chemin » → raison. Vérifiée dans les deux sens.
 const SANS_TEST = {};
 const CODE = /\.(js|sh|css|html)$/;
