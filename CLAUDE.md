@@ -63,16 +63,24 @@ Mono-nœud : `restart: unless-stopped` + sauvegarde quotidienne (base + reçus) 
 redondance de `standards/09-livraison-et-mep.md` ne s'appliquent donc pas ; la
 sauvegarde testée et le post-check **P7** (le correctif est-il observable ?), si.
 
-La sauvegarde se constate, elle ne se suppose pas : `bash deploy/backup-listdons.sh
---verifier` sur le nœud (dernière archive de moins de 26 h, relue par `tar`). Le script
-de déploiement le lance en fin de course. Du 05/11 au 13/12/2026, 39 nuits sans archive
-n'ont rien déclenché (ticket #28) : depuis, **l'application montre l'âge de la dernière
-archive** — bandeau sur tous les onglets dès 26 h, état permanent dans Paramètres
-(ticket #43 ; `prototype/lib/sauvegarde.js`, dossier `backups` monté en lecture seule).
-Personne n'est prévenu s'il n'ouvre pas l'application. Le cron lance le script par `bash`.
+Chaque nuit (ticket #43), l'archive est relue, **restaurée à l'essai** dans un conteneur
+jetable sans réseau (`prototype/lib/restauration.js` : base lisible, chaque reçu présent ;
+sinon elle est écartée), puis **copiée hors du nœud** vers le rpi1 par une clé dédiée qui
+ne peut que déposer (`rrsync -wo -no-del -no-overwrite`) — installation et restauration
+depuis la copie : `deploy/README.md`, « Sauvegarde ».
 
-Le seuil et le motif des archives sont écrits deux fois (script shell, serveur) :
-`prototype/test/sauvegarde.test.js` compare les deux verdicts et échoue s'ils divergent.
+La sauvegarde se constate, elle ne se suppose pas : `bash deploy/backup-listdons.sh
+--verifier` sur le nœud (dernière archive de moins de 26 h, relue par `tar`, et copie hors
+du nœud de la nuit faite). Le script de déploiement le lance en fin de course. Du 05/11 au
+13/12/2026, 39 nuits sans archive n'ont rien déclenché (ticket #28) : depuis,
+**l'application montre l'état de la sauvegarde et de sa copie** — bandeau sur tous les
+onglets, état permanent dans Paramètres (`prototype/lib/sauvegarde.js`, dossier `backups`
+monté en lecture seule). Personne n'est prévenu s'il n'ouvre pas l'application. Le cron
+lance le script par `bash`.
+
+Le seuil, le motif des archives et l'état de la copie sont lus deux fois (script shell,
+serveur) : `prototype/test/sauvegarde.test.js` compare les deux verdicts et échoue s'ils
+divergent.
 
 ### Anti-complexité
 

@@ -81,17 +81,23 @@ Cron quotidien (04:15, hors des créneaux 5Hostachy), dans la crontab du compte 
 ```
 Le script est lancé par `bash`, jamais directement : la tâche tient ainsi même si une copie lui a fait perdre son bit d'exécution. Du 05/11 au 13/12/2026, lancé tel quel après une copie en `100644`, il a échoué 39 nuits de suite (« Permission denied ») sans que rien le signale (ticket #28). La CI refuse désormais un fichier à shebang qui n'est pas en `100755` dans l'index, et une ligne de cron qui ne passe pas par `bash`.
 
-Lancer à la demande : `bash ~/list-dons/deploy/backup-listdons.sh`. Le script **relit** l'archive (`tar` la lit jusqu'au bout, elle contient `db.json`) avant d'écrire « backup OK » et avant la rotation : une archive illisible est écartée (`.invalide`), et aucune archive précédente n'est supprimée.
+Lancer à la demande : `bash ~/list-dons/deploy/backup-listdons.sh`. Avant d'écrire « backup OK » et avant la rotation, le script :
 
-**Vérifier** que la sauvegarde tourne — la dernière archive existe, a moins de 26 h (le cron passe toutes les 24 h) et se relit :
+1. **relit** l'archive (`tar` la lit jusqu'au bout, elle contient `db.json`) ;
+2. la **restaure à l'essai** : un conteneur jetable de l'image de l'application — sans réseau, plafonné (0,5 CPU / 128 Mo), sans nom de production, sans le volume de l'instance — l'extrait dans un dossier temporaire et la juge avec `prototype/lib/restauration.js` : la base se lit en entier (sans le filet `.bak`), porte le compte du foyer et chaque collection, et chaque reçu qu'elle désigne est présent ;
+3. la **copie hors du nœud** (ci-dessous).
+
+Une archive qui échoue 1 ou 2 est écartée (`.invalide`), et aucune archive précédente n'est supprimée. Un échec de la copie n'annule pas la sauvegarde : le script finit en code 4, et l'état de la copie s'écrit dans `copie-hors-noeud.etat`, que `--verifier` et l'application lisent.
+
+**Vérifier** que la sauvegarde tourne — la dernière archive existe, a moins de 26 h (le cron passe toutes les 24 h) et se relit, et la copie hors du nœud de la nuit est faite :
 ```bash
 bash ~/list-dons/deploy/backup-listdons.sh --verifier   # code 0 : OK · 1 : KO · 2 : INCONNU
 ```
 `deploy-rpi2.sh` lance ce contrôle à la fin de chaque déploiement et finit en échec (code 3) s'il n'est pas vert.
 
-**L'application le montre** (ticket #43). Le dossier `backups` est monté en **lecture seule** dans le conteneur (`../backups` → `/sauvegardes`, `docker-compose.rpi2.yml`) : le serveur y lit le nom et la date des archives, jamais leur contenu. Dès que la plus récente a plus de 26 h, qu'il n'y en a aucune ou que le dossier est illisible, un bandeau s'affiche sur tous les onglets ; l'onglet Paramètres donne l'état en permanence (« Dernière sauvegarde le … »), et le serveur l'écrit à son démarrage (`docker logs listdons_app`, ligne « Sauvegarde : »). `deploy-rpi2.sh` crée `backups` avant de lancer le conteneur : créé par Docker, le dossier appartiendrait à root et le cron n'y écrirait plus.
+**L'application le montre** (ticket #43). Le dossier `backups` est monté en **lecture seule** dans le conteneur (`../backups` → `/sauvegardes`, `docker-compose.rpi2.yml`) : le serveur y lit le nom et la date des archives et l'état de la copie, jamais le contenu d'une archive. Dès que la plus récente a plus de 26 h, qu'il n'y en a aucune, que le dossier est illisible, ou que la copie hors du nœud de la nuit n'est pas faite, un bandeau s'affiche sur tous les onglets ; l'onglet Paramètres donne l'état en permanence (« Dernière sauvegarde le …, éprouvée et copiée hors du serveur »), et le serveur l'écrit à son démarrage (`docker logs listdons_app`, ligne « Sauvegarde : »). `deploy-rpi2.sh` crée `backups` avant de lancer le conteneur : créé par Docker, le dossier appartiendrait à root et le cron n'y écrirait plus.
 
-> ⚠️ **Personne n'est prévenu s'il n'ouvre pas l'application** : pas de courriel, pas de supervision. L'écran ne relit pas l'archive — seul `--verifier` le fait. Ce que ni l'un ni l'autre ne dit : que `db.json` est valide, que l'archive se restaure, ni qu'il en existe une copie hors du nœud.
+> ⚠️ **Personne n'est prévenu s'il n'ouvre pas l'application** : pas de courriel, pas de supervision — une alerte poussée demanderait un canal et un secret de plus (ticket #43, option B). L'écran ne relit pas l'archive : il constate qu'elle existe ; c'est la sauvegarde qui l'a éprouvée avant de la garder.
 
 **Restaurer** une sauvegarde :
 ```bash
@@ -100,6 +106,44 @@ docker compose -f docker-compose.rpi2.yml stop
 docker run --rm -v listdons_data:/data -v ~/list-dons/backups:/backup listdons-app:latest \
   sh -c "cd /data && rm -rf ./* ./.[!.]* 2>/dev/null; tar xzf /backup/<FICHIER>.tar.gz"
 docker compose -f docker-compose.rpi2.yml start
+```
+
+### Copie hors du nœud
+
+Chaque nuit, les archives qui n'y sont pas encore partent vers une seconde machine (le rpi1), dans `~/list-dons-copie`, avec leur date (`rsync -t`). La clé est **dédiée** et **bridée** sur la destination : elle ne peut que **déposer** un fichier nouveau — ni lire, ni effacer, ni écraser, ni ouvrir un shell. Un nœud compromis ne peut donc ni lire ni détruire les copies, et une archive corrompue ici ne remplace pas une bonne là-bas. La destination ne fait aucune rotation : les copies s'y accumulent, et se purgent à la main.
+
+La copie contient la base, les reçus et le secret de session : son dossier n'est lisible que du compte (`700`).
+
+Installation, une fois (`<compte>`, `<ip-du-rpi2>` et `<ip-de-rpi1>` sont à remplacer) :
+
+```bash
+# Sur le rpi2 : la clé dédiée, sans phrase de passe (le cron l'utilise seul)
+ssh-keygen -t ed25519 -N '' -C listdons-copie -f ~/.ssh/listdons_copie
+```
+
+```bash
+# Sur le rpi1 : le dossier de destination, privé
+install -d -m 700 ~/list-dons-copie
+```
+
+Puis, sur le rpi1, une ligne ajoutée à `~/.ssh/authorized_keys` — la clé publique du rpi2 précédée de sa bride :
+
+```
+restrict,from="<ip-du-rpi2>",command="/usr/bin/rrsync -wo -no-del -no-overwrite /home/<compte>/list-dons-copie" ssh-ed25519 AAAA… listdons-copie
+```
+
+Sur le rpi2, `deploy/.env` : `LISTDONS_COPIE_DEST=<compte>@<ip-de-rpi1>:`. La copie tourne sans terminal (`BatchMode`) : l'empreinte du rpi1 doit déjà être connue du compte, sinon elle échoue en « Host key verification failed » — `ssh-keygen -F <ip-de-rpi1>` doit répondre une ligne.
+
+Puis une première copie, qui doit finir par « copie hors du nœud OK ». Elle se fait **avant** le déploiement qui introduit la copie : jusqu'à elle, `--verifier` rend INCONNU (aucun état de copie), et `deploy-rpi2.sh` finit en code 3.
+
+```bash
+bash ~/list-dons/deploy/backup-listdons.sh --copier
+```
+
+**Restaurer depuis la copie** (le rpi2 perdu ou ses archives détruites) : la clé de la copie ne sait pas lire ; on reprend l'archive depuis le poste, avec l'accès habituel au rpi1, puis on suit « Restaurer » ci-dessus sur le nœud reconstruit :
+
+```bash
+scp <compte>@<ip-de-rpi1>:list-dons-copie/<FICHIER>.tar.gz <compte>@<ip-du-rpi2>:list-dons/backups/
 ```
 
 ## Ce que le script NE fait jamais

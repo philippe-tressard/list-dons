@@ -51,8 +51,8 @@ test('un exercice ne porte plus de `statut`, et un PATCH ne l’écrit plus', as
 });
 
 test('une base neuve n’a plus les collections retirées', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'store.js'), 'utf-8');
-  const vide = /const EMPTY = \{([\s\S]*?)\n\};/.exec(src)?.[1] || '';
-  assert.match(vide, /beneficiaires/, 'portée du contrôle');
-  assert.doesNotMatch(vide, /appreciations|recurrents|statut/);
+  // La base vide elle-même, pas le texte de store.js : le `statut` d'exercice est jugé au test précédent.
+  const vide = Object.keys(require('../lib/store').BASE_VIDE);
+  assert.ok(vide.includes('beneficiaires'), 'portée du contrôle');
+  assert.deepStrictEqual(vide.filter((k) => ['appreciations', 'recurrents'].includes(k)), []);
 });
