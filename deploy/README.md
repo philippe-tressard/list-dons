@@ -15,7 +15,9 @@ Déploie **List-dons** (MVP Node.js/Express — implémentation retenue) dans un
 | Ports hôte | 80 / 443 | **8080** (jamais 80/443) |
 | Ressources | — | **plafonnées** (0,5 CPU / 256 Mo) |
 
-Le script `deploy-rpi2.sh` **relève l'état de 5Hostachy avant et après** (conteneurs, ports 80/443, santé optionnelle) et **abandonne + rollback** au moindre impact. Il ne touche **aucune** ressource `hostachy_*`.
+Le script `deploy-rpi2.sh` **relève l'état de 5Hostachy avant et après** (conteneurs, ports 80/443, santé optionnelle) et **abandonne + rollback** au moindre impact. Le relevé APRÈS tourne **aussi quand `docker compose up` échoue** (ticket #39). Il ne touche **aucune** ressource `hostachy_*`. Les ports interdits sont jugés sur la configuration **résolue** par Compose (`docker compose config`), quelle que soit l'écriture du fichier. Sans `HOSTACHY_HEALTH_URL`, la santé n'est pas contrôlée, et le relevé le dit.
+
+Codes de sortie : `0` déployé · `1` abandon (garde-fou, ou régression de 5Hostachy → rollback) · `2` `up` en échec, 5Hostachy intact · `3` déployé, sauvegarde pas à jour. `bash deploy-rpi2.sh --autotest` rejoue ces cas avec des doubles de `docker`, `ss` et `curl` (CI, job « Outillage »).
 
 ### Le seul point commun : le daemon Docker (contrat réciproque, 31/07/2026)
 

@@ -106,7 +106,7 @@ jobs:
         run: node scripts/tenue.js
 
   outillage:
-    name: Outillage (hook pre-commit, rapport d'environnement, modes, sauvegarde)
+    name: Outillage (hook pre-commit, rapport d'environnement, modes, sauvegarde, déploiement)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -114,6 +114,10 @@ jobs:
         run: bash scripts/tester-outillage.sh
       - name: Sauvegarde — la fraîcheur mord, une archive illisible ne chasse pas les bonnes
         run: bash deploy/backup-listdons.sh --autotest
+      - name: Déploiement — le contrôle APRÈS passe même si `up` échoue, garde 80/443 sur la configuration résolue
+        run: bash deploy/deploy-rpi2.sh --autotest
+      - name: Scripts de déploiement syntaxiquement valides
+        run: for f in deploy/*.sh; do bash -n "$f" || exit 1; done
 
   secrets:
     name: Secrets (gitleaks, tout l'historique)
