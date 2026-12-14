@@ -8,20 +8,24 @@ const path = require('path');
 
 // LISTDONS_DATA_DIR : dossier de données d'un test, jamais celui de l'instance (défaut : data/).
 const DATA_DIR = process.env.LISTDONS_DATA_DIR || path.join(__dirname, '..', 'data');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
-const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+// Noms relatifs au dossier de données : l'essai de restauration (lib/restauration.js) les
+// reprend pour lire une archive extraite ailleurs.
+const FICHIER_BASE = 'db.json';
+const DOSSIER_RECUS = 'uploads';
+const DB_FILE = path.join(DATA_DIR, FICHIER_BASE);
+const UPLOAD_DIR = path.join(DATA_DIR, DOSSIER_RECUS);
 
 function ensureDirs() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
-const EMPTY = {
+const BASE_VIDE = Object.freeze({
   utilisateur: null,           // { identifiant, hash }
   exercices: [],               // { annee, revenuImposable(cents|null) }
   beneficiaires: [],           // { id, nom, identifiant, categorie, habiliteRecu, adresse, telephone, siteWeb, email, notes, indicateurSuivi, archive }
   dons: [],                    // { id, annee, beneficiaireId, date, montant(cents), moyen, numeroRecu, note, recurrentId, justificatifs:[{id,nom,fichier}] }
-};
+});
 // Retirées le 13/12/2026 (ticket #36) : `appreciations`, `recurrents` et le `statut` d'exercice.
 // Elles restent, sans effet, dans les bases d'avant : aucune écriture, aucune lecture.
 
@@ -30,7 +34,7 @@ let db = null;
 function load() {
   ensureDirs();
   if (!fs.existsSync(DB_FILE)) {
-    db = JSON.parse(JSON.stringify(EMPTY));
+    db = JSON.parse(JSON.stringify(BASE_VIDE));
     save();
   } else {
     try {
@@ -46,7 +50,7 @@ function load() {
         throw e;
       }
     }
-    for (const k of Object.keys(EMPTY)) if (!(k in db)) db[k] = JSON.parse(JSON.stringify(EMPTY[k]));
+    for (const k of Object.keys(BASE_VIDE)) if (!(k in db)) db[k] = JSON.parse(JSON.stringify(BASE_VIDE[k]));
   }
   return db;
 }
@@ -72,4 +76,4 @@ function save() {
 function get() { return db || load(); }
 const uid = () => require('crypto').randomUUID();
 
-module.exports = { load, save, get, uid, UPLOAD_DIR, DATA_DIR };
+module.exports = { load, save, get, uid, UPLOAD_DIR, DATA_DIR, FICHIER_BASE, DOSSIER_RECUS, BASE_VIDE };

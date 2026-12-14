@@ -20,13 +20,28 @@ const RAISONS_INCONNUE = {
   requete: 'L’application n’a pas pu demander l’état de la sauvegarde au serveur.',
 };
 
+// La copie hors du serveur, quand l'archive de la nuit est là : chaque état qui n'est pas
+// « faite » alerte, avec ce qu'il veut dire pour les données.
+const SEUL_SERVEUR = 'une panne du serveur emporterait vos données avec leurs archives.';
+const MOTS_COPIE = {
+  echec: ['Copie hors du serveur en échec', 'la copie de cette nuit sur une seconde machine a échoué : ' + SEUL_SERVEUR],
+  perimee: ['Copie hors du serveur en retard', 'aucune copie sur une seconde machine n’a été faite cette nuit : ' + SEUL_SERVEUR],
+  non_configuree: ['Aucune copie hors du serveur', 'les archives ne sont gardées que sur le serveur : ' + SEUL_SERVEUR],
+};
+
 // messageSauvegarde(réponse de /api/sauvegarde) → { alerte, titre, detail }.
-// Tout ce qui n'est pas un « à jour » complet alerte ; un statut que cet écran ne connaît
-// pas, ou une réponse vide, se montre comme un état inconnu — un repli qui se voit.
+// Tout ce qui n'est pas un « à jour » complet — archive de la nuit ET copie hors du serveur
+// — alerte ; un statut que cet écran ne connaît pas, ou une réponse vide, se montre comme
+// un état inconnu — un repli qui se voit.
 function messageSauvegarde(e) {
   const datee = e && Number.isFinite(e.faiteLe) && Number.isFinite(e.age);
   const quand = datee ? `${fmtDateHeure(e.faiteLe)} (${fmtIlYA(e.age)})` : '';
-  if (datee && e.statut === 'a_jour') return { alerte: false, titre: 'Sauvegarde à jour', detail: `Dernière sauvegarde le ${quand}.` };
+  if (datee && e.statut === 'a_jour') {
+    const copie = e.copie && e.copie.statut;
+    if (copie === 'faite') return { alerte: false, titre: 'Sauvegarde à jour', detail: `Dernière sauvegarde le ${quand}, éprouvée et copiée hors du serveur.` };
+    const [titre, suite] = MOTS_COPIE[copie] || ['Copie hors du serveur : état inconnu', 'rien ne prouve qu’une copie existe hors du serveur.'];
+    return { alerte: true, titre, detail: `Dernière sauvegarde le ${quand}, mais ${suite}` };
+  }
   if (datee && e.statut === 'perimee') {
     return { alerte: true, titre: 'Sauvegarde en retard', detail: `La dernière date du ${quand} : ce que vous avez saisi depuis n’existe qu’en un seul exemplaire.` };
   }
@@ -73,7 +88,7 @@ function carteSauvegarde(e) {
       ${m.alerte
     ? `<div class="alert alert-error" role="status"><strong>⚠️ ${esc(m.titre)}.</strong> ${esc(m.detail)}</div>`
     : `<p>✅ ${esc(m.detail)}</p>`}
-      <p class="muted">Une sauvegarde de la base et des reçus est faite chaque nuit sur le serveur. Cet écran constate qu’une archive ${seuil}existe ; il ne l’ouvre pas et ne dit pas qu’elle se restaure.</p>
+      <p class="muted">Chaque nuit, la base et les reçus sont archivés sur le serveur ; l’archive est restaurée à l’essai (base lisible, reçus présents) avant d’être gardée, puis copiée sur une seconde machine. Cet écran constate qu’une archive ${seuil}existe et que sa copie a été faite.</p>
       ${m.alerte ? '<p class="muted">Sur le serveur, <code>bash ~/list-dons/deploy/backup-listdons.sh --verifier</code> dit ce qui manque ; la tâche planifiée est décrite dans <code>deploy/README.md</code>, « Sauvegarde ».</p>' : ''}
     </div>`;
 }

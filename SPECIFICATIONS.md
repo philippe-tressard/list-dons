@@ -1,7 +1,7 @@
 # List-dons — Spécifications
 
 > Fichier central des spécifications. **Source de vérité unique**, mis à jour à chaque évolution.
-> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-13
+> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-14
 
 ---
 
@@ -70,6 +70,7 @@
 | 2026-12-13 | 3.29    | Claude | **Lectures et dépendances** (ticket #41). Le tableau de bord passe de 6 lectures à 4 : la liste des exercices est lue une fois par `renderMain` puis partagée (`state.exercices`, mise à jour par la réponse du PATCH du revenu), et les dons de l'année se dérivent de la liste complète. Une pièce jointe ajoutée ou retirée met le don à jour depuis la réponse du serveur, sans relire tous les dons de l'année. Côté serveur, les bénéficiaires sont indexés une fois par requête au lieu d'une recherche par don, et la liste à estimer d'une année n'est plus écrite qu'une fois (`estimationDe`, écran et PDF). Les deux moteurs PDF restent, raison écrite dans `lib/pdf.js` : pdfkit n'importe pas de PDF, pdf-lib ne met pas en page. Leur coût est borné par un plafond de 154 paquets de production, qui ne peut que baisser (`scripts/inventaire-licences.js`). Test : `test/lectures.test.js`. |
 | 2026-12-13 | 3.30    | Claude | **Découpe de `app.js`, lot 1** (ticket #33). L'onglet Bénéficiaires (référentiel, fiche, formulaire) passe dans `public/onglet-beneficiaires.js`, et `suiviBadge`, partagé avec le tableau de bord, va dans `gabarits.js`. Le cache du mode démo n'est plus remis à zéro que par `oublierDemo()` (trois sites, dont un dans un autre fichier). `app.js` passe de 664 à 553 lignes, et son plafond baisse d'autant. Garde-fou : `test/modules-ecran.test.js` vérifie que `index.html` charge chaque module et rien d'autre, avec `app.js` en dernier, et que chaque fonction d'onglet n'est définie qu'une fois. Les tests qui lisaient `app.js` par son nom lisent désormais tous les modules. Aucun changement visible. |
 | 2026-12-13 | 3.31    | Claude | **Découpe de `app.js`, lot 2** (ticket #33, clos). La fiche d'un don passe dans `public/fiche-don.js` : détail, formulaire (création et édition, don unique ou récurrent) et pièces jointes. `app.js` passe de 553 à **420 lignes**. Plus aucun fichier de code ne dépasse 500 lignes, et `PLAFONDS` est vide dans `scripts/tenue.js` : tant que le plafond restait déclaré, le job le refusait (« sous 500, retirer son plafond »). Aucun changement visible. |
+| 2026-12-14 | 3.32    | Claude | **Sauvegarde éprouvée et copiée hors du nœud** (ticket #43, EF-063, EF-066) : chaque nuit, l'archive est **restaurée à l'essai** dans un conteneur jetable sans réseau (`prototype/lib/restauration.js` : base lisible en entier, compte du foyer et collections présents, chaque reçu désigné présent) et écartée si elle échoue ; puis elle est **copiée sur une seconde machine** par une clé dédiée qui ne peut que déposer (`rrsync -wo -no-del -no-overwrite`). L'état de la copie s'écrit à côté des archives : `--verifier` et l'application le lisent, et le bandeau alerte quand la copie de la nuit manque. Garde-fous : `prototype/test/restauration.test.js`, `sauvegarde.test.js` (verdicts du script et de l'application comparés, copie comprise), autotest du script (essai réel, copie, rotation après copie). |
 
 ---
 
