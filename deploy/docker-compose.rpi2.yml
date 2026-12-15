@@ -54,6 +54,8 @@ services:
       - app
     environment:
       - LISTDONS_HOTES=${LISTDONS_HOTES:-https://localhost:8443}
+      # Certificat présenté à un client sans SNI, c'est-à-dire à qui vient par l'adresse IP.
+      - LISTDONS_SNI_DEFAUT=${LISTDONS_SNI_DEFAUT:-localhost}
     ports:
       - "${LISTDONS_HTTPS_PORT:-8443}:8443"
     volumes:
