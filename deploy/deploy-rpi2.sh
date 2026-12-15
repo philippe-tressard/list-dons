@@ -90,6 +90,11 @@ verifier_https() {
 
 deployer() {
   [ -f .env ] && set -a && . ./.env && set +a
+  # Une valeur à espace non citée est coupée par le shell sans un mot (premier déploiement
+  # HTTPS, 15/12/2026) : déclarée dans .env, elle doit avoir été lue.
+  if [ -f .env ] && grep -Eq '^LISTDONS_HOTES=.+' .env && [ -z "${LISTDONS_HOTES:-}" ]; then
+    red "ABORT : LISTDONS_HOTES est dans .env mais n'a pas été lu — mettre la valeur entre guillemets."; exit 1
+  fi
   LISTDONS_PORT="${LISTDONS_PORT:-8080}"
   LISTDONS_HOTES="${LISTDONS_HOTES:-https://localhost:8443}"
   HOSTACHY_HEALTH_URL="${HOSTACHY_HEALTH_URL:-}"
@@ -98,6 +103,12 @@ deployer() {
   if [ "$LISTDONS_PORT" = "80" ] || [ "$LISTDONS_PORT" = "443" ]; then
     red "ABORT : LISTDONS_PORT=$LISTDONS_PORT interdit (réservé à 5Hostachy)."; exit 1
   fi
+  # Une valeur à espace non citée dans .env est coupée par le shell : la première adresse doit
+  # être une URL https:// complète, sinon la vérification HTTPS jugerait une autre adresse.
+  case "$LISTDONS_HOTES" in
+    https://*) ;;
+    *) red "ABORT : LISTDONS_HOTES='$LISTDONS_HOTES' — attendu \"https://<adresse>:8443[, …]\", entre guillemets dans .env."; exit 1 ;;
+  esac
   local motif
   if ! motif=$(ports_interdits); then red "ABORT : $motif — interdit."; exit 1; fi
 
@@ -204,7 +215,7 @@ autotest() {
   cas() {
     local libelle="$1" attendu="$2" rollback="$3" apres="$4" up="$5" obtenu r a u; shift 5
     phase=avant; cont_av="hostachy_app=running"; cont_ap="$cont_av"; p80_av=up; p80_ap=up
-    h_av=ok; h_ap=ok; up_rend=0; publie=8080; publie_https=8443; publie_ip=""; sauvegarde_rend=0; https_rend=0; LISTDONS_PORT=""
+    h_av=ok; h_ap=ok; up_rend=0; publie=8080; publie_https=8443; publie_ip=""; sauvegarde_rend=0; https_rend=0; LISTDONS_PORT=""; LISTDONS_HOTES=""
     HOSTACHY_HEALTH_URL="http://127.0.0.1/api/health"
     local v; for v in "$@"; do eval "$v"; done
     journal="$tmp/journal"; : > "$journal"
@@ -234,7 +245,8 @@ autotest() {
   cas "déployé, HTTPS muet : code 4, sans rollback"       4 non oui oui https_rend=1
   cas "HTTPS muet ET sauvegarde pas à jour : code 3"      3 non oui oui https_rend=1 sauvegarde_rend=1
   cas "Caddy publié sur 443 : abandon avant up"           1 non non non publie_https=443
-  unset LISTDONS_PORT
+  cas "LISTDONS_HOTES sans https:// : abandon avant up"  1 non non non LISTDONS_HOTES=192.0.2.10:8443
+  unset LISTDONS_PORT LISTDONS_HOTES
 
   # La santé non déclarée se DIT dans le relevé.
   phase=avant; HOSTACHY_HEALTH_URL=""; up_rend=0; publie=8080; publie_https=8443; publie_ip=""; sauvegarde_rend=0; https_rend=0

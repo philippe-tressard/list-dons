@@ -64,7 +64,8 @@ Le service `caddy` du projet (`listdons_caddy`, image épinglée par empreinte) 
 Dans `deploy/.env` du nœud — l'adresse n'est écrite que là, jamais dans le dépôt :
 
 ```bash
-LISTDONS_HOTES=https://<ip-du-rpi2>:8443      # adresses servies, séparées par des virgules ; le certificat les nomme
+LISTDONS_HOTES="https://<ip-du-rpi2>:8443"    # adresses servies, entre guillemets, séparées par des virgules ; le certificat les nomme
+LISTDONS_SNI_DEFAUT=<ip-du-rpi2>              # certificat présenté sans SNI : un navigateur n'en envoie pas pour une IP
 LISTDONS_HTTPS_PORT=8443
 LISTDONS_HSTS=0                               # voir plus bas
 ```
