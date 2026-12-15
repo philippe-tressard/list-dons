@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { demarrer, connecter, utilisateurDeTest } = require('./aide-serveur');
+const { demarrer, connecter, foyerDeTest } = require('./aide-serveur');
 
 const racine = path.join(__dirname, '..');
 // Code servi ou exécuté (l'auto-test du moteur, qui cite les valeurs attendues, mis à part).
@@ -36,10 +36,8 @@ test('formateur de montant et avertissement écrits une fois (public/partage.js)
 });
 
 test('l’API rend la case de chaque catégorie et le rappel N-1 sans champ inutilisé', async (t) => {
-  const srv = await demarrer({ utilisateur: utilisateurDeTest(), exercices: [{ annee: 2025, revenuImposable: null, statut: 'en_cours' }],
-    beneficiaires: [{ id: 'b1', nom: 'Association Alpha', identifiant: '', categorie: 'ir_general', habiliteRecu: true, notes: '', indicateurSuivi: 'neutre', archive: false }],
-    appreciations: [], recurrents: [],
-    dons: [{ id: 'd1', annee: 2024, beneficiaireId: 'b1', date: '2024-03-01', montant: 5000, moyen: 'CB', numeroRecu: '', note: '', recurrentId: null, justificatifs: [] }] });
+  const srv = await demarrer(foyerDeTest({
+    dons: [{ id: 'd1', annee: 2024, beneficiaireId: 'b1', date: '2024-03-01', montant: 5000, moyen: 'CB', numeroRecu: '', note: '', recurrentId: null, justificatifs: [] }] }));
   t.after(() => srv.arreter());
   const cookie = await connecter(srv);
   const lire = async (r) => (await fetch(srv.url + r, { headers: { cookie } })).json();

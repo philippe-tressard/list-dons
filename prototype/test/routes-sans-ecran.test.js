@@ -10,14 +10,12 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { demarrer, connecter, poster } = require('./aide-serveur');
-const { utilisateurDeTest } = require('./aide-serveur');
+const { demarrer, connecter, poster, foyerDeTest } = require('./aide-serveur');
 
-const BENEF = { id: 'b1', nom: 'Association Alpha', identifiant: '', categorie: 'ir_general', habiliteRecu: true, notes: '', indicateurSuivi: 'neutre', archive: false };
 let srv, cookie;
 test.before(async () => {
   // Base « d'avant » : les clés retirées y restent, sans effet.
-  srv = await demarrer({ utilisateur: utilisateurDeTest(), exercices: [{ annee: 2025, revenuImposable: null, statut: 'en_cours' }], beneficiaires: [BENEF], appreciations: [], dons: [], recurrents: [] });
+  srv = await demarrer(foyerDeTest());
   cookie = await connecter(srv);
 });
 test.after(() => srv?.arreter());

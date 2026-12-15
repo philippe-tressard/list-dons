@@ -1,6 +1,6 @@
 {
   "name": "list-dons-prototype",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "private": true,
   "description": "List-dons — dons et réduction d'impôt, mono-foyer, auto-hébergé (Node/Express, stockage JSON).",
   "type": "commonjs",
@@ -18,5 +18,10 @@
     "multer": "^2.5.0",
     "pdf-lib": "^1.17.1",
     "pdfkit": "^0.15.0"
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "espree": "11.2.0",
+    "globals": "16.5.0"
   }
 }

@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { demarrer, connecter, utilisateurDeTest } = require('./aide-serveur');
+const { demarrer, connecter, foyerDeTest } = require('./aide-serveur');
 
 const DON = 'don-test';
 const DON_ANCIEN = 'don-ancien';
@@ -22,18 +22,13 @@ let srv;
 let cookie;
 
 test.before(async () => {
-  srv = await demarrer({
-    utilisateur: utilisateurDeTest(),
-    exercices: [{ annee: 2025, revenuImposable: null, statut: 'en_cours' }],
-    beneficiaires: [{ id: 'b1', nom: 'Association Alpha', identifiant: '', categorie: 'ir_general', habiliteRecu: true, notes: '', indicateurSuivi: 'neutre', archive: false }],
-    appreciations: [],
+  srv = await demarrer(foyerDeTest({
     dons: [
       { id: DON, annee: 2025, beneficiaireId: 'b1', date: '2025-11-13', montant: 5000, moyen: 'CB', numeroRecu: '', note: '', recurrentId: null, justificatifs: [] },
       { id: DON_ANCIEN, annee: 2024, beneficiaireId: 'b1', date: '2024-05-02', montant: 3000, moyen: 'CB', numeroRecu: '', note: '', recurrentId: null,
         justificatifs: [{ id: 'j-ancien', nom: 'ancien.pdf', fichier: 'fichier-ancien', type: 'text/html' }] },
     ],
-    recurrents: [],
-  }, { 'fichier-ancien': HTML });
+  }), { 'fichier-ancien': HTML });
   cookie = await connecter(srv);
 });
 test.after(() => srv && srv.arreter());

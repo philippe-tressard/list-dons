@@ -9,18 +9,14 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { PDFDocument, PDFName, PDFDict } = require('pdf-lib');
-const { demarrer, connecter, utilisateurDeTest } = require('./aide-serveur');
+const { demarrer, connecter, foyerDeTest } = require('./aide-serveur');
 
 const PNG = fs.readFileSync(path.join(__dirname, 'fixtures', 'pixel.png'));
 const JPEG = fs.readFileSync(path.join(__dirname, 'fixtures', 'pixel.jpg'));
 
 let srv, cookie;
 test.before(async () => {
-  srv = await demarrer({
-    utilisateur: utilisateurDeTest(),
-    exercices: [{ annee: 2025, revenuImposable: null, statut: 'en_cours' }],
-    beneficiaires: [{ id: 'b1', nom: 'Association Alpha', identifiant: '', categorie: 'ir_general', habiliteRecu: true, notes: '', indicateurSuivi: 'neutre', archive: false }],
-    appreciations: [],
+  srv = await demarrer(foyerDeTest({
     dons: [{ id: 'd1', annee: 2025, beneficiaireId: 'b1', date: '2025-03-01', montant: 5000, moyen: 'CB', numeroRecu: '', note: '', recurrentId: null,
       justificatifs: [
         // Nom et type qui mentent ou se contredisent : seuls les octets doivent compter.
@@ -31,8 +27,7 @@ test.before(async () => {
         // Pièce illisible (chemin qui désigne un dossier) : elle ne casse pas tout le récapitulatif.
         { id: 'j4', nom: 'perdu.pdf', fichier: '.', type: 'application/pdf' },
       ] }],
-    recurrents: [],
-  }, { 'f-png': PNG, 'f-jpeg': JPEG, 'f-ancien': JPEG });
+  }), { 'f-png': PNG, 'f-jpeg': JPEG, 'f-ancien': JPEG });
   cookie = await connecter(srv);
 });
 test.after(() => srv?.arreter());
