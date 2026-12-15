@@ -40,9 +40,12 @@ function load() {
     try {
       db = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
     } catch (e) {
-      // db.json illisible/corrompu (ex. coupure de courant sur le RPi) : on tente le
-      // filet de sécurité .bak (dernière version saine conservée avant chaque écriture).
-      if (fs.existsSync(DB_FILE + '.bak')) {
+      // db.json CORROMPU (ex. coupure de courant sur le RPi) : on tente le filet de sécurité
+      // .bak (dernière version saine conservée avant chaque écriture). Seulement une erreur
+      // d'analyse : un db.json que ce compte ne peut pas LIRE (EACCES — conteneur passé sous
+      // `node`, ticket #48) est intact ; repartir du .bak le remplacerait par une version
+      // antérieure. Le démarrage échoue alors, et le journal dit pourquoi.
+      if (e instanceof SyntaxError && fs.existsSync(DB_FILE + '.bak')) {
         console.error('db.json corrompu — restauration depuis .bak :', e.message);
         db = JSON.parse(fs.readFileSync(DB_FILE + '.bak', 'utf-8'));
         save(); // réécrit une base saine
