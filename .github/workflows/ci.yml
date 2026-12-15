@@ -93,7 +93,7 @@ jobs:
         run: node scripts/verifier-donnees-fictives.js
 
   tenue:
-    name: Tenue (taille des fichiers, motifs interdits, routes testées)
+    name: Tenue (taille, motifs interdits, duplication, lint, routes testées)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -102,8 +102,15 @@ jobs:
           node-version: 22
       - name: Autotest du contrôle (chaque règle mord)
         run: node scripts/tenue.js --autotest
-      - name: Fichiers sous 500 lignes ou sous leur plafond, ni parseFloat ni prune sans filtre, chaque route testée
+      - name: Fichiers sous 500 lignes ou sous leur plafond, ni parseFloat ni prune sans filtre, aucun bloc dupliqué, chaque route testée
         run: node scripts/tenue.js
+      - name: ESLint, dépendance de développement épinglée
+        working-directory: prototype
+        run: npm ci
+      - name: Autotest du lint (chaque règle mord)
+        run: node scripts/lint.js --autotest
+      - name: Lint JS (noms non définis, variables inutilisées, égalité lâche…)
+        run: node scripts/lint.js
 
   outillage:
     name: Outillage (hook pre-commit, rapport d'environnement, modes, sauvegarde, déploiement)

@@ -18,5 +18,10 @@
     "multer": "^2.5.0",
     "pdf-lib": "^1.17.1",
     "pdfkit": "^0.15.0"
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "espree": "11.2.0",
+    "globals": "16.5.0"
   }
 }
