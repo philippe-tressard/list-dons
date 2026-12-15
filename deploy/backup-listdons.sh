@@ -163,9 +163,11 @@ sauvegarder() {
   fichier="listdons-${ts}.tar.gz"
   proprietaire="$(id -u):$(id -g)"
 
-  # Dump via conteneur éphémère : lit le volume (root interne), écrit dans le
-  # dossier backups monté, puis rend le fichier à l'utilisateur hôte.
-  docker run --rm \
+  # Dump via conteneur éphémère : lit le volume, écrit dans le dossier backups monté, puis
+  # rend le fichier à l'utilisateur hôte. En root EXPLICITE (`--user 0`) depuis que l'image
+  # tourne sous `node` (ticket #48) : la sauvegarde lit tout le volume quel qu'en soit le
+  # propriétaire (un fichier resté à root ne la fait pas échouer), volume monté en lecture seule.
+  docker run --rm --user 0 --network none \
     -v "${VOLUME}":/data:ro \
     -v "${BACKUP_DIR}":/backup \
     "${IMAGE}" sh -c "tar czf /backup/${fichier} -C /data . && chown ${proprietaire} /backup/${fichier}" \
@@ -195,7 +197,9 @@ sauvegarder() {
 # réseau, plafonné, sans nom de production, sans le volume de l'instance — et jugée par
 # le code de l'application. Code 0 : elle se restaure.
 essayer_restauration() {
-  docker run --rm --network none --cpus 0.5 --memory 128m \
+  # Sous le compte du serveur (`node`, celui de l'image) : l'essai prouve aussi que le compte
+  # qui servira la base restaurée sait la lire.
+  docker run --rm --user node --network none --cpus 0.5 --memory 128m \
     -v "$1":/essai/archive.tar.gz:ro \
     "${IMAGE}" sh -c 'd=$(mktemp -d) && tar xzf /essai/archive.tar.gz -C "$d" && node lib/restauration.js "$d"'
 }

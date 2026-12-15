@@ -31,7 +31,8 @@ C'est là que vivent désormais les pratiques longtemps désignées comme « hé
 
 L'application est **co-hébergée avec 5Hostachy sur le rpi2** (`192.168.1.x`), qui
 reste **prioritaire**. Règle générale : `standards/03-securite.md` §7. Instanciation :
-projet Compose `listdons`, conteneurs `listdons_app` et `listdons_caddy`, réseau
+projet Compose `listdons`, conteneurs `listdons_app` (compte `node`, non root) et
+`listdons_caddy`, réseau
 `listdons_net`, volumes `listdons_data` et `listdons_caddy_*`, ports **8080** (HTTP) et
 **8443** (HTTPS, Caddy `tls internal`) — jamais 80/443 —, dossier `~/list-dons` (pas `/opt`, pas
 de `sudo`), ressources plafonnées, cron propre. **Aucun couplage** avec `bascule.sh`
