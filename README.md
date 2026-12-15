@@ -32,7 +32,7 @@ Application **mono-foyer**, **auto-hébergée**, **accès local (LAN)**, **inter
 
 - **MVP fonctionnel** ([`prototype/`](prototype/), Node/Express + JS vanilla) : couvre l'authentification (dont le mot de passe oublié en réinitialisation locale), les exercices, les bénéficiaires, les dons (uniques/récurrents), les justificatifs, le moteur fiscal (barèmes par année avec héritage N ← N-1, plafond du revenu imposable), le rappel N-1, l'historique pluriannuel, le récapitulatif PDF (reçus annexés) et le mode confidentialité. **Interface responsive** : tableaux qui se transforment en cartes sur mobile, consultation d'un don/bénéficiaire au clic (fiche détail complète), saisie et édition par une même fenêtre modale. Détail complet : [`prototype/README.md`](prototype/README.md).
 - **Déployé** sur un Raspberry Pi du foyer, isolé d'une autre application co-hébergée sur la même machine — voir [`deploy/README.md`](deploy/README.md) pour les garanties d'isolation et la procédure.
-- **Durcissement (usage réel)** : écriture atomique de la base avec filet anti-corruption, rate-limiting de la connexion, en-têtes de sécurité (CSP…) et validation serveur. HTTPS LAN (Caddy) prévu à l'étape suivante.
+- **Durcissement (usage réel)** : écriture atomique de la base avec filet anti-corruption, rate-limiting de la connexion, en-têtes de sécurité (CSP…) et validation serveur. HTTPS sur le réseau local par un Caddy `tls internal` dédié (port 8443), le port HTTP restant ouvert jusqu'à l'installation de l'autorité racine sur les appareils.
 
 ## Stack
 

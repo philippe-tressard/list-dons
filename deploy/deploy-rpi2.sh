@@ -13,8 +13,12 @@
 #   - en fin de déploiement, la sauvegarde : dernière archive récente et lisible,
 #     sinon le script finit en échec (code 3) sans rien défaire
 #
+#   - en fin de déploiement aussi, le chemin HTTPS (Caddy, ticket #48) : il répond avec un
+#     certificat de l'autorité interne, sinon code 4 — le port HTTP reste servi
+#
 #  Codes : 0 OK · 1 abandon (garde-fou, ou régression de 5Hostachy → rollback)
 #          2 `up` en échec, 5Hostachy intact · 3 déployé, sauvegarde pas à jour
+#          4 déployé, HTTPS ne répond pas (HTTP servi)
 #
 #  Usage (sur le RPi2, dans ce dossier) :
 #     cp .env.example .env   # ajuster si besoin
@@ -66,9 +70,28 @@ ports_interdits() {
 # Lu ici en plus de l'application, qui n'en montre que l'âge (bandeau, ticket #43).
 verifier_sauvegarde() { bash backup-listdons.sh --verifier; }
 
+# Le chemin HTTPS répond-il, avec un certificat de l'autorité interne valide pour la première
+# adresse de LISTDONS_HOTES ? Le certificat se vérifie (--cacert), jamais -k : un certificat
+# émis pour un autre nom serait refusé par les appareils, il doit l'être ici. Caddy émet ses
+# certificats au démarrage : quelques secondes de patience.
+verifier_https() {
+  local url racine i
+  url="$(printf '%s' "${LISTDONS_HOTES%%,*}" | tr -d ' ')"
+  racine="$(mktemp)"
+  for i in $(seq 1 15); do
+    if docker exec listdons_caddy cat /data/caddy/pki/authorities/local/root.crt > "$racine" 2>/dev/null \
+      && curl -fs --max-time 5 --cacert "$racine" "$url/api/session" | grep -q '"version"'; then
+      rm -f "$racine"; echo "HTTPS OK : $url (certificat de l'autorité interne)"; return 0
+    fi
+    sleep 2
+  done
+  rm -f "$racine"; echo "HTTPS KO : $url ne répond pas avec un certificat de l'autorité interne"; return 1
+}
+
 deployer() {
   [ -f .env ] && set -a && . ./.env && set +a
   LISTDONS_PORT="${LISTDONS_PORT:-8080}"
+  LISTDONS_HOTES="${LISTDONS_HOTES:-https://localhost:8443}"
   HOSTACHY_HEALTH_URL="${HOSTACHY_HEALTH_URL:-}"
 
   # --- 0. Garde-fou : ne jamais réclamer 80/443 ------------------------------
@@ -123,8 +146,16 @@ deployer() {
   grn "OK : List-dons déployé, 5Hostachy intact."
   local IP
   IP="$(hostname -I 2>/dev/null | awk '{print $1}')" || IP=""
-  echo "Accès LAN : http://${IP:-<ip-du-rpi2>}:$LISTDONS_PORT"
+  echo "Accès LAN : http://${IP:-<ip-du-rpi2>}:$LISTDONS_PORT · HTTPS : $LISTDONS_HOTES"
   echo "État List-dons :"; docker compose -f "$COMPOSE" ps
+
+  # --- HTTPS (Caddy) : un échec n'arrête rien, HTTP reste servi ; il fait finir en code 4 ---
+  local https_code=0
+  echo "== HTTPS (Caddy, autorité interne) =="
+  if ! verifier_https; then
+    red "!! List-dons est servi en HTTP, mais pas en HTTPS (ligne ci-dessus) : docker logs listdons_caddy."
+    https_code=4
+  fi
 
   # --- Sauvegarde : la dernière archive est-elle récente et lisible ? --------
   # Vient APRÈS le déploiement et le contrôle de 5Hostachy : elle ne bloque ni l'un
@@ -135,6 +166,7 @@ deployer() {
     red "!! Tâche planifiée et lancement à la main : README, « Sauvegarde »."
     exit 3
   fi
+  return "$https_code"
 }
 
 # ── Autotest : le vrai déroulé, avec des doubles de docker, ss, curl, sleep ───
@@ -146,12 +178,12 @@ autotest() {
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" EXIT
   # Le cas : ce que voient les doubles. phase=avant jusqu'au `up`, puis apres.
-  local phase cont_av cont_ap p80_av p80_ap h_av h_ap up_rend publie sauvegarde_rend journal
+  local phase cont_av cont_ap p80_av p80_ap h_av h_ap up_rend publie publie_https https_rend sauvegarde_rend journal
   docker() {
     echo "docker $*" >> "$journal"
     case "$*" in
       "ps --filter name=hostachy"*) if [ "$phase" = avant ]; then printf '%s\n' "$cont_av"; else printf '%s\n' "$cont_ap"; fi ;;
-      *" config --format json") printf '{"name":"listdons","services":{"app":{"ports":[{"mode":"ingress",%s"target":8080,"published":"%s","protocol":"tcp"}]}}}\n' "${publie_ip:+\"host_ip\":\"$publie_ip\",}" "$publie" ;;
+      *" config --format json") printf '{"name":"listdons","services":{"app":{"ports":[{"mode":"ingress",%s"target":8080,"published":"%s","protocol":"tcp"}]},"caddy":{"ports":[{"mode":"ingress","target":8443,"published":"%s","protocol":"tcp"}]}}}\n' "${publie_ip:+\"host_ip\":\"$publie_ip\",}" "$publie" "$publie_https" ;;
       *" up -d --build") phase=apres; return "$up_rend" ;;
       *) return 0 ;;
     esac
@@ -165,13 +197,14 @@ autotest() {
   sleep() { :; }
   hostname() { echo 192.0.2.10; }
   verifier_sauvegarde() { return "$sauvegarde_rend"; }
+  verifier_https() { return "$https_rend"; }
 
   # cas <libellé> <code attendu> <rollback attendu oui|non> <APRÈS attendu oui|non> <up appelé oui|non>
   #     puis les variables du cas, en affectations : cont_ap=… up_rend=… etc.
   cas() {
     local libelle="$1" attendu="$2" rollback="$3" apres="$4" up="$5" obtenu r a u; shift 5
     phase=avant; cont_av="hostachy_app=running"; cont_ap="$cont_av"; p80_av=up; p80_ap=up
-    h_av=ok; h_ap=ok; up_rend=0; publie=8080; publie_ip=""; sauvegarde_rend=0; LISTDONS_PORT=""
+    h_av=ok; h_ap=ok; up_rend=0; publie=8080; publie_https=8443; publie_ip=""; sauvegarde_rend=0; https_rend=0; LISTDONS_PORT=""
     HOSTACHY_HEALTH_URL="http://127.0.0.1/api/health"
     local v; for v in "$@"; do eval "$v"; done
     journal="$tmp/journal"; : > "$journal"
@@ -198,10 +231,13 @@ autotest() {
   cas "le compose publie 443 sur 0.0.0.0 : abandon"       1 non non non publie=443 publie_ip=0.0.0.0
   cas "LISTDONS_PORT=443 : abandon avant up"              1 non non non LISTDONS_PORT=443
   cas "déployé, sauvegarde pas à jour : code 3"           3 non oui oui sauvegarde_rend=1
+  cas "déployé, HTTPS muet : code 4, sans rollback"       4 non oui oui https_rend=1
+  cas "HTTPS muet ET sauvegarde pas à jour : code 3"      3 non oui oui https_rend=1 sauvegarde_rend=1
+  cas "Caddy publié sur 443 : abandon avant up"           1 non non non publie_https=443
   unset LISTDONS_PORT
 
   # La santé non déclarée se DIT dans le relevé.
-  phase=avant; HOSTACHY_HEALTH_URL=""; up_rend=0; publie=8080; publie_ip=""; sauvegarde_rend=0
+  phase=avant; HOSTACHY_HEALTH_URL=""; up_rend=0; publie=8080; publie_https=8443; publie_ip=""; sauvegarde_rend=0; https_rend=0
   cont_av=x; cont_ap=x; p80_av=up; p80_ap=up; journal="$tmp/journal"
   set +e; ( set -e; deployer ) > "$tmp/sortie" 2>&1; set -e
   if grep -q "santé de 5Hostachy : non contrôlée" "$tmp/sortie"; then ok=$((ok+1)); else

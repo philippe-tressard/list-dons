@@ -6,7 +6,7 @@ Application web **auto-hébergée**, **backend Node.js/Express**, front **JS van
 
 ```
 Navigateur (LAN)
-      │  HTTP (HTTPS via Caddy "tls internal" prévu à l'étape suivante)
+      │  HTTPS 8443 (Caddy "tls internal") — HTTP 8080 gardé jusqu'à l'installation de la racine
       ▼
 ┌─────────────────────────────────────────────┐
 │  RPi2  —  projet Docker Compose "listdons"    │
