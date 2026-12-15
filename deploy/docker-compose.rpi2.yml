@@ -5,12 +5,40 @@
 name: listdons
 
 services:
+  # Le serveur tourne sous `node` (uid 1000, ticket #48) ; les données d'avant appartenaient à
+  # root. Ce service jetable remet le volume à `node` avant chaque démarrage de l'application :
+  # idempotent, sans réseau, réduit aux seuls droits de changer un propriétaire. Après une
+  # restauration faite en root, le `up` suivant suffit à rendre les fichiers lisibles.
+  proprietaire:
+    build:
+      context: ../prototype
+    image: listdons-app:latest
+    container_name: listdons_proprietaire
+    user: "0"
+    network_mode: none
+    restart: "no"
+    command: ["chown", "-R", "node:node", "/app/data"]
+    volumes:
+      - listdons_data:/app/data
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+
   app:
     build:
       context: ../prototype
     image: listdons-app:latest
     container_name: listdons_app
     restart: unless-stopped
+    depends_on:
+      proprietaire:
+        condition: service_completed_successfully
     environment:
       - PORT=8080
       - TZ=Europe/Paris

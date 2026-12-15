@@ -55,6 +55,13 @@ jobs:
             || { echo "INCONNU : /app/server.js absent, l'image n'est pas celle attendue."; exit 1; }
           docker run --rm --entrypoint sh listdons-ci -c 'test ! -e /app/seed.js && test ! -e /app/test' \
             || { echo "seed.js ou test/ présent dans l'image de production (ticket #7)."; exit 1; }
+      - name: L'image tourne sous un compte non root, propriétaire de /app/data
+        run: |
+          # Ticket #48 : un défaut du serveur ne donne pas root dans le conteneur.
+          compte=$(docker run --rm --entrypoint sh listdons-ci -c 'id -u')
+          [ -n "$compte" ] && [ "$compte" != 0 ] || { echo "l'image tourne en root (id -u='${compte}')."; exit 1; }
+          docker run --rm --entrypoint sh listdons-ci -c 'test -w /app/data && test ! -w /app/server.js' \
+            || { echo "/app/data non inscriptible, ou le code inscriptible, pour le compte du serveur."; exit 1; }
       - name: L'image tourne en NODE_ENV=production
         run: |
           # Hors production, Express sert la pile d'une erreur non rattrapée (claude-config#777).

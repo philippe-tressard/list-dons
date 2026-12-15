@@ -9,7 +9,7 @@ Déploie **List-dons** (MVP Node.js/Express — implémentation retenue) dans un
 | Ressource | 5Hostachy | List-dons |
 |---|---|---|
 | Projet Compose | `5hostachy` | **`listdons`** |
-| Conteneurs | `hostachy_*` | **`listdons_app`**, **`listdons_caddy`** |
+| Conteneurs | `hostachy_*` | **`listdons_app`** (compte `node`, non root), **`listdons_caddy`**, `listdons_proprietaire` (jetable, à chaque démarrage) |
 | Réseau | `hostachy` | **`listdons_net`** |
 | Volumes | (les siens) | **`listdons_data`**, **`listdons_caddy_data`**, **`listdons_caddy_config`** |
 | Ports hôte | 80 / 443 | **8080** (HTTP), **8443** (HTTPS) — jamais 80/443 |
@@ -89,6 +89,12 @@ Le certificat racine ne contient aucun secret (la clé reste dans le volume) ; i
 
 **Le port HTTP 8080 reste ouvert** tant que tous les appareils n'ont pas la racine : le retirer, ou le rediriger vers HTTPS, est un lot ultérieur, sur le signal du foyer. **HSTS** reste éteint jusque-là (`LISTDONS_HSTS=0`) : il vaut pour l'**hôte**, pas pour le port, et rendrait `http://<hôte>:8080` injoignable dans un navigateur qui l'aurait reçu (sur une adresse IP, les navigateurs l'ignorent de toute façon).
 
+## Compte du serveur (non root)
+
+L'application tourne sous le compte `node` de son image (uid 1000), jamais root (ticket #48). Le service jetable `proprietaire` remet le volume `listdons_data` à ce compte avant chaque démarrage (`chown -R`, sans réseau, réduit aux droits `CHOWN` et `DAC_READ_SEARCH`) : il a converti la base et les reçus d'avant, écrits en root, et rattrape une restauration faite en root.
+
+Un fichier de données que ce compte ne peut pas lire **arrête le démarrage** (journal : `EACCES`) : le serveur ne repart jamais du filet `.bak`, d'une base vide ni d'un secret neuf. La sauvegarde lit le volume en root explicite (`--user 0`, lecture seule) ; l'essai de restauration tourne sous `node`, le compte qui servira la base.
+
 ## Exploitation
 
 ```bash
@@ -137,8 +143,8 @@ bash ~/list-dons/deploy/backup-listdons.sh --verifier   # code 0 : OK · 1 : KO 
 ```bash
 cd ~/list-dons/deploy
 docker compose -f docker-compose.rpi2.yml stop
-docker run --rm -v listdons_data:/data -v ~/list-dons/backups:/backup listdons-app:latest \
-  sh -c "cd /data && rm -rf ./* ./.[!.]* 2>/dev/null; tar xzf /backup/<FICHIER>.tar.gz"
+docker run --rm --user 0 -v listdons_data:/data -v ~/list-dons/backups:/backup listdons-app:latest \
+  sh -c "cd /data && rm -rf ./* ./.[!.]* 2>/dev/null; tar xzf /backup/<FICHIER>.tar.gz && chown -R node:node /data"
 docker compose -f docker-compose.rpi2.yml start
 ```
 
