@@ -8,24 +8,19 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { demarrer, connecter, utilisateurDeTest } = require('./aide-serveur');
+const { demarrer, connecter, foyerDeTest } = require('./aide-serveur');
 
 const PDF = Buffer.from('%PDF-1.4\n% reçu fictif de test\n%%EOF\n', 'latin1');
 const don = (id, justificatifs) => ({ id, annee: 2025, beneficiaireId: 'b1', date: '2025-03-01', montant: 5000, moyen: 'CB', numeroRecu: '', note: '', recurrentId: null, justificatifs });
 
 let srv, cookie;
 test.before(async () => {
-  srv = await demarrer({
-    utilisateur: utilisateurDeTest(),
-    exercices: [{ annee: 2025, revenuImposable: null, statut: 'en_cours' }],
-    beneficiaires: [{ id: 'b1', nom: 'Association Alpha', identifiant: '', categorie: 'ir_general', habiliteRecu: true, notes: '', indicateurSuivi: 'neutre', archive: false }],
-    appreciations: [],
+  srv = await demarrer(foyerDeTest({
     dons: [
       don('d-supprime', [{ id: 'j1', nom: 'recu.pdf', fichier: 'f-1', type: 'application/pdf' }, { id: 'j2', nom: 'ancien.pdf', fichier: 'f-2', type: 'application/pdf' }]),
       don('d-garde', [{ id: 'j3', nom: 'recu.pdf', fichier: 'f-3', type: 'application/pdf' }]),
     ],
-    recurrents: [],
-  }, { 'f-1': PDF, 'f-2': PDF, 'f-3': PDF, 'f-orphelin': PDF });
+  }), { 'f-1': PDF, 'f-2': PDF, 'f-3': PDF, 'f-orphelin': PDF });
   cookie = await connecter(srv);
 });
 test.after(() => srv?.arreter());

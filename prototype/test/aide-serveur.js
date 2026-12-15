@@ -15,6 +15,22 @@ const bcrypt = require('bcryptjs');
 const COMPTE = { identifiant: 'demo@list-dons.fr', motDePasse: 'mot-de-passe-de-test' };
 /** Le compte tel qu'il s'écrit dans `db.utilisateur` (coût bcrypt réduit : c'est un test). */
 const utilisateurDeTest = () => ({ identifiant: COMPTE.identifiant, hash: bcrypt.hashSync(COMPTE.motDePasse, 4) });
+/** Le bénéficiaire des tests (fictif) : une seule écriture. */
+const BENEFICIAIRE_TEST = Object.freeze({ id: 'b1', nom: 'Association Alpha', identifiant: '', categorie: 'ir_general', habiliteRecu: true, notes: '', indicateurSuivi: 'neutre', archive: false });
+/**
+ * Base d'un foyer de test : le compte, l'exercice 2025, le bénéficiaire `b1`, aucune autre donnée.
+ * `complement` remplace les collections qu'il nomme (`dons`, `recurrents`…). Écrite une fois :
+ * le détecteur de duplication de `scripts/tenue.js` l'a relevée dans trois tests (ticket #40).
+ */
+const foyerDeTest = (complement = {}) => ({
+  utilisateur: utilisateurDeTest(),
+  exercices: [{ annee: 2025, revenuImposable: null, statut: 'en_cours' }],
+  beneficiaires: [{ ...BENEFICIAIRE_TEST }],
+  appreciations: [],
+  dons: [],
+  recurrents: [],
+  ...complement,
+});
 
 /**
  * POST JSON sur l'instance `srv`. `corps` : un objet (sérialisé) ou une chaîne envoyée telle
@@ -76,4 +92,4 @@ async function demarrer(db, fichiers = {}, dossierExistant = null, { env = {} } 
   };
 }
 
-module.exports = { demarrer, connecter, poster, utilisateurDeTest, COMPTE };
+module.exports = { demarrer, connecter, poster, utilisateurDeTest, foyerDeTest, BENEFICIAIRE_TEST, COMPTE };

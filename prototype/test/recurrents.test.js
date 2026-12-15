@@ -8,16 +8,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { demarrer, connecter, poster, utilisateurDeTest } = require('./aide-serveur');
+const { demarrer, connecter, poster, foyerDeTest } = require('./aide-serveur');
 
-const base = () => ({
-  utilisateur: utilisateurDeTest(),
-  exercices: [{ annee: 2025, revenuImposable: null, statut: 'en_cours' }],
-  beneficiaires: [{ id: 'b1', nom: 'Association Alpha', identifiant: '', categorie: 'ir_general', habiliteRecu: true, notes: '', indicateurSuivi: 'neutre', archive: false }],
-  appreciations: [],
-  dons: [],
-  recurrents: [],
-});
+const base = () => foyerDeTest();
 
 // Exercice 2025 entièrement passé : toutes ses échéances sont générées.
 const CAS = [
