@@ -2,22 +2,22 @@
 
 Déploie **List-dons** (MVP Node.js/Express — implémentation retenue) dans un projet Docker **dédié et isolé**, à côté de 5Hostachy, **sans jamais interférer**.
 
-> Accès **LAN en HTTP** sur un port dédié (défaut **8080**). Le **HTTPS** (Caddy `tls internal`, sans changement de stack applicative) est prévu comme prochaine étape de durcissement.
+> Accès **LAN** sur deux ports dédiés : **HTTPS en 8443** (Caddy `tls internal`, ticket #48) et **HTTP en 8080**, gardé ouvert tant que l'autorité racine de Caddy n'est pas installée sur les appareils du foyer (voir « HTTPS »).
 
 ## Garanties d'isolation (exigence non négociable — specs §8.1)
 
 | Ressource | 5Hostachy | List-dons |
 |---|---|---|
 | Projet Compose | `5hostachy` | **`listdons`** |
-| Conteneurs | `hostachy_*` | **`listdons_app`** |
+| Conteneurs | `hostachy_*` | **`listdons_app`**, **`listdons_caddy`** |
 | Réseau | `hostachy` | **`listdons_net`** |
-| Volume | (les siens) | **`listdons_data`** |
-| Ports hôte | 80 / 443 | **8080** (jamais 80/443) |
-| Ressources | — | **plafonnées** (0,5 CPU / 256 Mo) |
+| Volumes | (les siens) | **`listdons_data`**, **`listdons_caddy_data`**, **`listdons_caddy_config`** |
+| Ports hôte | 80 / 443 | **8080** (HTTP), **8443** (HTTPS) — jamais 80/443 |
+| Ressources | — | **plafonnées** (application 0,5 CPU / 256 Mo ; Caddy 0,25 CPU / 96 Mo) |
 
 Le script `deploy-rpi2.sh` **relève l'état de 5Hostachy avant et après** (conteneurs, ports 80/443, santé optionnelle) et **abandonne + rollback** au moindre impact. Le relevé APRÈS tourne **aussi quand `docker compose up` échoue** (ticket #39). Il ne touche **aucune** ressource `hostachy_*`. Les ports interdits sont jugés sur la configuration **résolue** par Compose (`docker compose config`), quelle que soit l'écriture du fichier. Sans `HOSTACHY_HEALTH_URL`, la santé n'est pas contrôlée, et le relevé le dit.
 
-Codes de sortie : `0` déployé · `1` abandon (garde-fou, ou régression de 5Hostachy → rollback) · `2` `up` en échec, 5Hostachy intact · `3` déployé, sauvegarde pas à jour. `bash deploy-rpi2.sh --autotest` rejoue ces cas avec des doubles de `docker`, `ss` et `curl` (CI, job « Outillage »).
+Codes de sortie : `0` déployé · `1` abandon (garde-fou, ou régression de 5Hostachy → rollback) · `2` `up` en échec, 5Hostachy intact · `3` déployé, sauvegarde pas à jour · `4` déployé, HTTPS muet (HTTP servi). `bash deploy-rpi2.sh --autotest` rejoue ces cas avec des doubles de `docker`, `ss` et `curl` (CI, job « Outillage »).
 
 ### Le seul point commun : le daemon Docker (contrat réciproque, 31/07/2026)
 
@@ -56,6 +56,37 @@ bash deploy-rpi2.sh
 La copie transporte le **mode** des fichiers : un script du dépôt qui n'est pas en `100755` arrive non exécutable sur le nœud (ticket #28, et « Sauvegarde » ci-dessous).
 
 En cas de succès : `http://<ip-du-rpi2>:8080`. Au premier accès, crée ton compte (mono-foyer).
+
+## HTTPS (Caddy `tls internal`)
+
+Le service `caddy` du projet (`listdons_caddy`, image épinglée par empreinte) sert List-dons en HTTPS sur **8443**, devant `listdons_app`, avec un certificat de sa propre autorité (« Caddy Local Authority »). Il n'écoute ni 80 ni 443 et n'a aucun privilège (`cap_drop: ALL`, système de fichiers en lecture seule hors de ses volumes). Configuration : [`Caddyfile`](Caddyfile).
+
+Dans `deploy/.env` du nœud — l'adresse n'est écrite que là, jamais dans le dépôt :
+
+```bash
+LISTDONS_HOTES=https://<ip-du-rpi2>:8443      # adresses servies, séparées par des virgules ; le certificat les nomme
+LISTDONS_HTTPS_PORT=8443
+LISTDONS_HSTS=0                               # voir plus bas
+```
+
+L'application ne croit `X-Forwarded-For` et `X-Forwarded-Proto` que de Caddy (`LISTDONS_PROXY=caddy`, résolu par le DNS de `listdons_net` ; `prototype/lib/transport.js`) : un client du port 8080 qui forgerait ces en-têtes ne change ni l'adresse vue par la limitation de débit, ni le schéma. Sur le chemin HTTPS, le cookie de session est `Secure` et s'appelle `__Host-ld_session` ; en HTTP il reste `ld_session`, sans `Secure` — deux noms, pour qu'un passage par HTTPS n'empêche pas de se connecter ensuite en HTTP.
+
+`deploy-rpi2.sh` vérifie à la fin que `LISTDONS_HOTES` (première adresse) répond **avec un certificat de cette autorité** (`curl --cacert`), sinon code 4 ; le démarrage de l'application l'écrit aussi (`docker logs listdons_app`, ligne « Transport : »).
+
+**Installer l'autorité racine sur chaque appareil** (geste du foyer, une fois par appareil). La récupérer depuis le poste :
+
+```bash
+ssh <compte>@<ip-du-rpi2> 'docker exec listdons_caddy cat /data/caddy/pki/authorities/local/root.crt' > listdons-racine.crt
+```
+
+- **iPhone / iPad** : envoyer le fichier sur l'appareil (AirDrop, courriel à soi-même), l'ouvrir → Réglages → « Profil téléchargé » → Installer ; puis Réglages → Général → Informations → **Réglages des certificats** → activer la confiance totale pour « Caddy Local Authority ».
+- **Mac** : double-clic → Trousseau « Système » → ouvrir le certificat → « Se fier » → **Toujours approuver**.
+- **Android** : Paramètres → Sécurité → Chiffrement et identifiants → Installer un certificat → **Certificat CA**.
+- **Windows** : double-clic → Installer le certificat → Ordinateur local → **Autorités de certification racines de confiance**.
+
+Le certificat racine ne contient aucun secret (la clé reste dans le volume) ; il vaut dix ans. **Le volume `listdons_caddy_data` porte la clé de l'autorité** : s'il est supprimé, Caddy en crée une nouvelle et chaque appareil doit réinstaller la racine. Il n'est pas dans la sauvegarde nocturne : le perdre coûte cette réinstallation, aucune donnée.
+
+**Le port HTTP 8080 reste ouvert** tant que tous les appareils n'ont pas la racine : le retirer, ou le rediriger vers HTTPS, est un lot ultérieur, sur le signal du foyer. **HSTS** reste éteint jusque-là (`LISTDONS_HSTS=0`) : il vaut pour l'**hôte**, pas pour le port, et rendrait `http://<hôte>:8080` injoignable dans un navigateur qui l'aurait reçu (sur une adresse IP, les navigateurs l'ignorent de toute façon).
 
 ## Exploitation
 

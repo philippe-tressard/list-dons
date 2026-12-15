@@ -15,6 +15,7 @@ const fiscal = require('./lib/fiscal');
 const pdf = require('./lib/pdf');
 const justificatifs = require('./lib/justificatifs');
 const { creerAuth } = require('./lib/auth');
+const { brancherTransport } = require('./lib/transport');
 const sauvegarde = require('./lib/sauvegarde');
 const dates = require('./lib/dates');
 const { valider, MESSAGES } = require('./lib/validation');
@@ -29,6 +30,8 @@ process.umask(0o077);
 store.load();
 
 const app = express();
+// Proxy de confiance (le service caddy du projet Compose, chemin HTTPS) et HSTS : lib/transport.js (ticket #48).
+const transport = brancherTransport(app);
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 
@@ -323,16 +326,18 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 8080;
-app.listen(PORT, '0.0.0.0', () => {
+// Le serveur n'écoute qu'une fois l'adresse du proxy relue : aucune requête HTTPS n'est vue comme HTTP au démarrage.
+transport.pret.then(() => app.listen(PORT, '0.0.0.0', () => {
   const db = store.get();
   console.log('=================================================');
   console.log(' List-dons (prototype) démarré');
   console.log(' Local  : http://localhost:' + PORT);
   console.log(' Compte : ' + (db.utilisateur ? db.utilisateur.identifiant : '(à créer au premier accès)'));
   console.log(' Sauvegarde : ' + sauvegarde.resume());
+  console.log(' Transport : ' + transport.resume());
   // Relevé seul : un reçu qu'aucun don ne désigne n'est jamais effacé sans décision (ticket #35).
   let orphelins;
   try { orphelins = justificatifs.orphelins(db, store.UPLOAD_DIR).length; } catch { orphelins = 'inconnu (dossier illisible)'; }
   console.log(' Reçus orphelins : ' + orphelins);
   console.log('=================================================');
-});
+}));

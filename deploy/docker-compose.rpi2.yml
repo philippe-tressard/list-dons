@@ -1,6 +1,7 @@
 # Déploiement List-dons sur le RPi2 — ISOLÉ de 5Hostachy.
 # Projet Compose dédié "listdons" → conteneurs / réseau / volumes préfixés.
-# Ports : uniquement le port LAN de List-dons. JAMAIS 80/443 (réservés à 5Hostachy).
+# Ports : uniquement les ports LAN de List-dons — HTTP (8080) et HTTPS par Caddy (8443).
+# JAMAIS 80/443 (réservés à 5Hostachy).
 name: listdons
 
 services:
@@ -15,6 +16,12 @@ services:
       - TZ=Europe/Paris
       # Où le serveur LIT l'état de la sauvegarde (bandeau de l'application, ticket #43).
       - LISTDONS_BACKUP_DIR=/sauvegardes
+      # Seul pair cru sur X-Forwarded-For / -Proto : le service `caddy` ci-dessous, résolu par
+      # le DNS de listdons_net (lib/transport.js, ticket #48). Un client du port 8080 ne l'est pas.
+      - LISTDONS_PROXY=caddy
+      # HSTS sur le chemin HTTPS : éteint tant que le port HTTP 8080 sert (HSTS vaut pour
+      # l'hôte, pas pour le port : il rendrait http://<hôte>:8080 injoignable).
+      - LISTDONS_HSTS=${LISTDONS_HSTS:-0}
     ports:
       # hôte:conteneur — l'hôte n'expose que le port LAN choisi (défaut 8080)
       - "${LISTDONS_PORT:-8080}:8080"
@@ -37,9 +44,48 @@ services:
           cpus: "0.50"
           memory: 256M
 
+  # HTTPS sur le réseau local (ticket #48) : autorité interne de Caddy, devant `app`.
+  # Le port HTTP 8080 reste ouvert tant que l'autorité n'est pas installée sur les appareils.
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    container_name: listdons_caddy
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      - LISTDONS_HOTES=${LISTDONS_HOTES:-https://localhost:8443}
+    ports:
+      - "${LISTDONS_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Autorité racine et certificats : à garder, sinon chaque appareil réinstalle la racine.
+      - listdons_caddy_data:/data
+      - listdons_caddy_config:/config
+    networks:
+      - listdons_net
+    # Rien d'autre à écrire que ses volumes ; aucun privilège (8443 n'en demande pas).
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: "json-file"
+      options: { max-size: "5m", max-file: "3" }
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 96M
+
 volumes:
   listdons_data:
     name: listdons_data
+  listdons_caddy_data:
+    name: listdons_caddy_data
+  listdons_caddy_config:
+    name: listdons_caddy_config
 
 networks:
   listdons_net:

@@ -11,7 +11,7 @@ Backend **Node.js / Express**, frontend **JS vanilla** (sans framework, sans bui
 | Tests | Auto-test du moteur fiscal (`node lib/fiscal.selftest.js`, cible prioritaire) |
 | Frontend | **JS vanilla + CSS** (zéro build, zéro dépendance front) |
 | PDF | **pdfkit** (rapport) + **pdf-lib** (fusion des reçus : images + pages PDF importées) |
-| Reverse proxy | **Caddy dédié** — HTTPS LAN (`tls internal`) prévu à l'étape suivante |
+| Reverse proxy | **Caddy dédié** — HTTPS LAN (`tls internal`, port 8443, ticket #48) ; HTTP 8080 gardé jusqu'à l'installation de la racine |
 | Déploiement | **Docker Compose** (RPi2, projet `listdons`) |
 
 ## Choix notables
@@ -19,7 +19,7 @@ Backend **Node.js / Express**, frontend **JS vanilla** (sans framework, sans bui
 - **Node.js/Express** : stack déjà maîtrisée, disponible immédiatement (indépendante de l'installation de Rust/Docker sur la machine de développement), suffisante pour un usage mono-foyer.
 - **Fichier JSON** : simple à sauvegarder (un fichier + dossier `uploads/`), suffisant tant que l'usage reste mono-foyer ; écriture atomique + filet `.bak` pour la robustesse (protège des coupures de courant).
 - **JS vanilla** : zéro build, zéro dépendance front, cohérent avec le principe de sobriété du projet.
-- **Caddy `tls internal`** : HTTPS sur le LAN sans domaine ni Let's Encrypt (étape de durcissement à venir).
+- **Caddy `tls internal`** : HTTPS sur le LAN sans domaine ni Let's Encrypt (en service depuis la v0.2.20, ticket #48).
 
 ## CI / qualité
 

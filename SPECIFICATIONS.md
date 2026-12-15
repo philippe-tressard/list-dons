@@ -1,7 +1,7 @@
 # List-dons — Spécifications
 
 > Fichier central des spécifications. **Source de vérité unique**, mis à jour à chaque évolution.
-> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-14
+> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-15
 
 ---
 
@@ -72,6 +72,7 @@
 | 2026-12-13 | 3.31    | Claude | **Découpe de `app.js`, lot 2** (ticket #33, clos). La fiche d'un don passe dans `public/fiche-don.js` : détail, formulaire (création et édition, don unique ou récurrent) et pièces jointes. `app.js` passe de 553 à **420 lignes**. Plus aucun fichier de code ne dépasse 500 lignes, et `PLAFONDS` est vide dans `scripts/tenue.js` : tant que le plafond restait déclaré, le job le refusait (« sous 500, retirer son plafond »). Aucun changement visible. |
 | 2026-12-14 | 3.32    | Claude | **Sauvegarde éprouvée et copiée hors du nœud** (ticket #43, EF-063, EF-066) : chaque nuit, l'archive est **restaurée à l'essai** dans un conteneur jetable sans réseau (`prototype/lib/restauration.js` : base lisible en entier, compte du foyer et collections présents, chaque reçu désigné présent) et écartée si elle échoue ; puis elle est **copiée sur une seconde machine** par une clé dédiée qui ne peut que déposer (`rrsync -wo -no-del -no-overwrite`). L'état de la copie s'écrit à côté des archives : `--verifier` et l'application le lisent, et le bandeau alerte quand la copie de la nuit manque. Garde-fous : `prototype/test/restauration.test.js`, `sauvegarde.test.js` (verdicts du script et de l'application comparés, copie comprise), autotest du script (essai réel, copie, rotation après copie). |
 | 2026-12-14 | 3.33    | Claude | **Déploiement : le contrôle APRÈS de 5Hostachy ne saute plus** (ticket #39) : un échec de `docker compose up` n'arrête plus `deploy/deploy-rpi2.sh` avant le relevé APRÈS — la régression du voisin est jugée d'abord (rollback si besoin), puis le script finit en code 2. La garde 80/443 lit la configuration résolue (`docker compose config`). La décision « régression ? » est une fonction pure ; `--autotest` rejoue 16 cas avec des doubles de `docker`, `ss`, `curl` (CI, job « Outillage »). |
+| 2026-12-15 | 3.34    | Claude | **HTTPS sur le réseau local** (ticket #48, option A de claude-config#778) : un Caddy `tls internal` dédié (`listdons_caddy`, port 8443, image épinglée, sans privilège, plafonné) sert List-dons devant `listdons_app`. L'application ne croit `X-Forwarded-For` / `-Proto` que de lui (`LISTDONS_PROXY`, `prototype/lib/transport.js`) : la limitation de débit reste par appareil et non falsifiable. Sur le chemin HTTPS, cookie `__Host-ld_session` `Secure` ; en HTTP, `ld_session` inchangé — aucun passage ne bloque l'autre. Le port HTTP 8080 reste ouvert jusqu'à l'installation de la racine sur les appareils ; HSTS, sur interrupteur, attend son retrait (il vaut pour l'hôte, pas pour le port). |
 
 ---
 
@@ -100,7 +101,7 @@ List-dons applique un socle de qualité cohérent sur tout le projet :
 | **Structure specs** | Spécifications versionnées, éclatées par domaine dans `specs/` (voir §12) |
 | **Design system** | Charte graphique complète : palette, typo système sans CDN, grille 4 px, dark mode, WCAG 2.2 AA (voir §9) |
 | **Patterns UX** | Cartes expansibles, pills, onglets, badges, conventions de formulaires, icônes emoji (voir §9) |
-| **Stack** | Backend **Node.js/Express**, front **JS vanilla**, persistance **fichier JSON** (écriture atomique), reverse proxy Caddy (prévu), Docker Compose (voir §8) |
+| **Stack** | Backend **Node.js/Express**, front **JS vanilla**, persistance **fichier JSON** (écriture atomique), reverse proxy Caddy (`tls internal`, port 8443), Docker Compose (voir §8) |
 | **MEP / Ops** | CI GitHub Actions, Docker, auto-déploiement, sauvegardes testées, versioning SemVer (voir §11) |
 | **Sécurité** | JWT cookie HttpOnly, hachage bcrypt, rate limiting, CSP, headers, validation serveur, audit OWASP (voir §10) |
 | **Conformité** | RGPD, LCEN (mentions légales), inventaire licences (REUSE), éco-conception (voir §10) |
@@ -421,8 +422,8 @@ Réservé aux **entreprises**. L'application cible un **particulier** → **non 
 List-dons est **co-hébergée sur le RPi2** (même machine que **5Hostachy**) mais reste une **application totalement indépendante** : aucune interférence avec 5Hostachy, et **sans nom de domaine**.
 
 - **Isolation stricte** (défaut retenu — voir §8.1) : projet Docker Compose distinct, réseau/volumes/noms de conteneurs dédiés `listdons_*`, dossier dédié sur le RPi2, cron propre. **Aucun couplage** avec les scripts d'ops de 5Hostachy (déploiement, supervision, éventuel failover) — List-dons tourne en permanence sur le RPi2, quel que soit l'état actif/standby de 5Hostachy.
-- **Reverse proxy** : Caddy dédié à List-dons **prévu** (HTTPS LAN, `tls internal` — étape de durcissement à venir) ; port applicatif actuel `8080`, **jamais 80/443** (réservés à 5Hostachy).
-- **Accès local (LAN) uniquement — décidé** : accessible seulement depuis le réseau domestique via l'IP du RPi2 (`http://192.168.1.x:8080`, HTTPS à venir via Caddy). **Aucune exposition sur Internet** (pas de tunnel, pas de redirection de port sur la box). Un accès distant (VPN **Tailscale/WireGuard**) reste une **option ultérieure**, non retenue pour l'instant.
+- **Reverse proxy** : Caddy dédié à List-dons (`listdons_caddy`, HTTPS LAN `tls internal`, port **8443**, ticket #48) devant le port applicatif `8080`, qui reste servi en HTTP tant que l'autorité racine n'est pas installée sur les appareils ; **jamais 80/443** (réservés à 5Hostachy). Procédure : `deploy/README.md`, « HTTPS ».
+- **Accès local (LAN) uniquement — décidé** : accessible seulement depuis le réseau domestique via l'IP du RPi2 (`https://192.168.1.x:8443` par Caddy, `http://192.168.1.x:8080` gardé jusqu'à l'installation de la racine). **Aucune exposition sur Internet** (pas de tunnel, pas de redirection de port sur la box). Un accès distant (VPN **Tailscale/WireGuard**) reste une **option ultérieure**, non retenue pour l'instant.
 - Config par variables d'environnement (`.env` / `.env.example`).
 
 ```

@@ -12,7 +12,14 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
+// Deux noms : `ld_session` en HTTP (port LAN), `__Host-ld_session` en HTTPS (Caddy, ticket #48).
+// Un même nom ne marcherait pas : un cookie `Secure` posé en HTTPS ne peut plus être réécrit par
+// une réponse HTTP du même hôte (les cookies ignorent le port), et la connexion en HTTP
+// échouerait après un passage par HTTPS. Le préfixe __Host- impose Secure, Path=/ et aucun
+// Domain : le navigateur refuse un tel cookie venu d'ailleurs que de HTTPS.
 const COOKIE = 'ld_session';
+const COOKIE_HTTPS = '__Host-ld_session';
+const cookieDe = (req) => (req.secure ? COOKIE_HTTPS : COOKIE);
 const DUREE_SESSION_S = 30 * 24 * 3600;
 
 // Ce qu'un client NON connecté peut lire de /api/session, déclaré clé par clé
@@ -87,16 +94,16 @@ function creerAuth({ store, version }) {
   // /logout révoque SON jeton seulement (les autres appareils du foyer restent connectés) ;
   // la liste vit en mémoire, purgée à l'expiration des jetons, perdue au redémarrage.
   const revoques = new Map(); // empreinte -> expiration (s)
-  // `Secure` seulement quand la requête arrive en HTTPS : le service est servi en HTTP sur le
-  // réseau local, où un cookie `Secure` ne serait jamais renvoyé (plus de connexion possible).
-  // req.secure ne lit que la connexion TLS elle-même : `trust proxy` n'est pas activé, il
-  // rendrait req.ip falsifiable et la limitation de débit contournable (claude-config#778).
+  // `Secure` quand la requête arrive en HTTPS, c'est-à-dire par le Caddy du projet : req.secure
+  // ne croit X-Forwarded-Proto que de lui (lib/transport.js), jamais d'un client direct. Sur le port HTTP
+  // du réseau local, un cookie `Secure` ne serait jamais renvoyé (plus de connexion possible).
+  const optionsCookie = (req) => ({ httpOnly: true, sameSite: 'strict', secure: req.secure, path: '/' });
   function ouvrirSession(req, res, utilisateur) {
     const jeton = jwt.sign({ sub: utilisateur.identifiant, gen: generationDe(utilisateur) }, secret, { expiresIn: DUREE_SESSION_S });
-    res.cookie(COOKIE, jeton, { httpOnly: true, sameSite: 'strict', secure: req.secure, maxAge: DUREE_SESSION_S * 1000 });
+    res.cookie(cookieDe(req), jeton, { ...optionsCookie(req), maxAge: DUREE_SESSION_S * 1000 });
   }
   function jetonValide(req) {
-    const jeton = req.cookies[COOKIE];
+    const jeton = req.cookies[cookieDe(req)];
     if (!jeton || revoques.has(empreinte(jeton))) return null;
     let charge;
     try { charge = jwt.verify(jeton, secret); } catch { return null; }
@@ -147,7 +154,7 @@ function creerAuth({ store, version }) {
     res.json({ ok: true });
   });
 
-  routeur.post('/logout', (req, res) => { revoquer(req); res.clearCookie(COOKIE); res.json({ ok: true }); });
+  routeur.post('/logout', (req, res) => { revoquer(req); res.clearCookie(cookieDe(req), optionsCookie(req)); res.json({ ok: true }); });
 
   // Mot de passe oublié — réinitialisation LOCALE (specs/web/authentification.md,
   // « Réinitialisation ») : le code est inscrit au journal du serveur ; l'accès à la machine
