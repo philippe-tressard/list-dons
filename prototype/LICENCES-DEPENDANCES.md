@@ -136,7 +136,7 @@
 | safe-buffer | 5.2.1 | MIT | package-lock.json |
 | safe-regex-test | 1.1.0 | MIT | package-lock.json |
 | safer-buffer | 2.1.2 | MIT | package-lock.json |
-| semver | 7.8.5 | ISC | package-lock.json |
+| semver | 7.8.6 | ISC | package-lock.json |
 | send | 0.19.2 | MIT | package-lock.json |
 | serve-static | 1.16.3 | MIT | package-lock.json |
 | set-function-length | 1.2.2 | MIT | package-lock.json |
