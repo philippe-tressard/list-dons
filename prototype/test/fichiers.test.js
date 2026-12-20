@@ -54,9 +54,12 @@ test('en HTTP, le cookie de session est HttpOnly et SameSite=Strict, sans Secure
 const { spawnSync } = require('child_process');
 const os = require('os');
 const ROOT = typeof process.getuid === 'function' && process.getuid() === 0;
-const demarrageSur = (dossier) => spawnSync(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT: '0', LISTDONS_DATA_DIR: dossier }, encoding: 'utf-8', timeout: 8000,
-});
+const { refuserChmod } = require('./refus-chmod');
+// `chmodRefuse` : le nom d'un fichier dont le chmod échoue, comme celui d'un autre propriétaire.
+const demarrageSur = (dossier, chmodRefuse) => spawnSync(process.execPath,
+  [...(chmodRefuse ? ['--require', require.resolve('./refus-chmod')] : []), path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: '0', LISTDONS_DATA_DIR: dossier, LISTDONS_TEST_CHMOD_REFUSE: chmodRefuse || '' }, encoding: 'utf-8', timeout: 8000,
+  });
 function dossierAvec(fichiers) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'listdons-droits-'));
   fs.mkdirSync(path.join(d, 'uploads'));
@@ -68,11 +71,14 @@ test('base illisible (droits) : le serveur refuse de démarrer, sans repli sur .
   const base = JSON.stringify({ ...vide, utilisateur: utilisateurDeTest(), dons: [{ id: 'recent' }] });
   const ancienne = JSON.stringify({ ...vide, utilisateur: utilisateurDeTest(), dons: [] });
   const d = dossierAvec({ 'db.json': base, 'db.json.bak': ancienne, 'secret.txt': 'x'.repeat(64) });
+  // Un autre propriétaire : illisible (000), et le démarrage ne peut pas rétablir ses droits
+  // (ticket #80 : un fichier de ce compte en 000 est ramené à 600, puis lu).
   fs.chmodSync(path.join(d, 'db.json'), 0o000);
   try {
-    const r = demarrageSur(d);
+    const r = demarrageSur(d, 'db.json');
     assert.notStrictEqual(r.status, 0, 'démarré malgré une base illisible');
     assert.strictEqual(r.signal, null, 'serveur resté debout (délai dépassé)');
+    assert.match(r.stderr, /db\.json : droits non restreints/);
     assert.match(r.stderr, /EACCES/);
     fs.chmodSync(path.join(d, 'db.json'), 0o600);
     assert.strictEqual(fs.readFileSync(path.join(d, 'db.json'), 'utf-8'), base, 'base remplacée');
@@ -105,4 +111,71 @@ test('base corrompue (illisible au sens JSON) : le filet .bak sert toujours', ()
     assert.match(r.stderr, /restauration depuis \.bak/);
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(d, 'db.json'), 'utf-8')).utilisateur, null);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+// ---- Données d'avant l'umask (ticket #80) : l'état relevé en production le 17/12/2026 ----
+// Dossiers en 755, base, `.bak` et reçus en 644 : l'umask du 13/12 ne vaut que pour ce qui est
+// créé depuis. Le démarrage les ramène à 700/600 ; un `.tmp` resté d'une coupure ne doit pas
+// transmettre son 644 à la base qu'il remplace. Un lien symbolique n'est jamais suivi.
+test('données existantes en 755/644 : ramenées à 700/600 au démarrage, et le restent après un enregistrement', async () => {
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'listdons-avant-umask-'));
+  const dehors = fs.mkdtempSync(path.join(os.tmpdir(), 'listdons-dehors-'));
+  const cible = path.join(dehors, 'autre.txt');
+  fs.writeFileSync(cible, 'hors du dossier de données'); fs.chmodSync(cible, 0o644);
+  const base = JSON.stringify({ ...vide, utilisateur: null });
+  for (const [nom, contenu] of Object.entries({ 'db.json.bak': base, 'db.json.tmp': base, 'secret.txt': 'x'.repeat(64) })) {
+    fs.writeFileSync(path.join(dossier, nom), contenu); fs.chmodSync(path.join(dossier, nom), 0o644);
+  }
+  fs.symlinkSync(cible, path.join(dossier, 'lien'));
+  fs.mkdirSync(path.join(dossier, 'uploads'));
+  fs.chmodSync(dossier, 0o755); fs.chmodSync(path.join(dossier, 'uploads'), 0o755);
+  // demarrer() écrit db.json et le reçu sous l'umask du test (022) : 644, comme en production.
+  const srv = await demarrer(JSON.parse(base), { 'recu-1': 'pdf' }, dossier);
+  const modes = () => Object.fromEntries(['.', 'uploads', 'db.json', 'db.json.bak', 'db.json.tmp', 'secret.txt', 'uploads/recu-1']
+    .map((f) => [f, mode(path.join(dossier, f)).toString(8)]));
+  const attendu = { '.': '700', uploads: '700', 'db.json': '600', 'db.json.bak': '600', 'db.json.tmp': '600', 'secret.txt': '600', 'uploads/recu-1': '600' };
+  try {
+    assert.deepStrictEqual(modes(), attendu, 'au démarrage');
+    assert.strictEqual(mode(cible).toString(8), '644', 'lien symbolique suivi : fichier hors du dossier modifié');
+    // Un `.tmp` en 644 recréé (coupure pendant l'écriture), puis un enregistrement.
+    fs.chmodSync(path.join(dossier, 'db.json.tmp'), 0o644);
+    assert.strictEqual((await poster(srv, '/api/setup', { identifiant: COMPTE.identifiant, password: COMPTE.motDePasse })).status, 200);
+    assert.strictEqual(mode(path.join(dossier, 'db.json')).toString(8), '600', 'base écrite depuis un .tmp en 644');
+    assert.strictEqual(mode(path.join(dossier, 'db.json.bak')).toString(8), '600', '.bak après enregistrement');
+  } finally { srv.arreter(); fs.rmSync(dehors, { recursive: true, force: true }); }
+});
+
+test('un fichier dont les droits ne se changent pas est signalé au journal, sans arrêter le démarrage', () => {
+  const store = require('../lib/store');
+  const d = dossierAvec({ 'db.json': '{}', 'secret.txt': 'x' });
+  fs.chmodSync(path.join(d, 'db.json'), 0o644);
+  const erreurs = [];
+  const consoleError = console.error;
+  const retablir = refuserChmod('secret.txt');
+  console.error = (...a) => erreurs.push(a.join(' '));
+  try {
+    store.restreindreDroits(d);
+  } finally { retablir(); console.error = consoleError; }
+  try {
+    assert.strictEqual(mode(path.join(d, 'db.json')).toString(8), '600', 'les autres fichiers sont traités');
+    assert.match(erreurs.join('\n'), /secret\.txt.*EPERM/);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('un sous-dossier illisible d\'un autre propriétaire est signalé, sans arrêter le démarrage', { skip: ROOT && 'root lit tout : le cas ne se fabrique pas' }, () => {
+  const store = require('../lib/store');
+  const d = dossierAvec({ 'db.json': '{}' });
+  fs.chmodSync(path.join(d, 'db.json'), 0o644);
+  fs.chmodSync(path.join(d, 'uploads'), 0o000);
+  const erreurs = [];
+  const consoleError = console.error;
+  const retablir = refuserChmod('uploads');
+  console.error = (...a) => erreurs.push(a.join(' '));
+  try {
+    store.restreindreDroits(d);
+  } finally { retablir(); console.error = consoleError; }
+  try {
+    assert.strictEqual(mode(path.join(d, 'db.json')).toString(8), '600');
+    assert.match(erreurs.join('\n'), /uploads : contenu non parcouru.*EACCES/);
+  } finally { fs.chmodSync(path.join(d, 'uploads'), 0o700); fs.rmSync(d, { recursive: true, force: true }); }
 });

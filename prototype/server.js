@@ -25,7 +25,9 @@ const { version: VERSION } = require('./package.json');
 
 // Tout fichier de données créé par le serveur (base, secret de session, reçus) n'est lisible
 // que de son propriétaire : 600 pour les fichiers, 700 pour les dossiers (claude-config#778).
-// La sauvegarde et la restauration lisent le volume en root : rien à adapter.
+// Ce qui existait avant est ramené aux mêmes droits par store.load() (ticket #80). La
+// sauvegarde lit le volume en root ; l'essai de restauration extrait l'archive sous `node`,
+// propriétaire des fichiers extraits : ni l'une ni l'autre ne dépend de ces droits.
 process.umask(0o077);
 store.load();
 

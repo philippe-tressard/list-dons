@@ -40,10 +40,9 @@ const RESET_ESSAIS_MAX = 5;
 /** Secret de signature, persistant : les sessions survivent à un redémarrage. */
 function lireSecret(dossier) {
   const fichier = path.join(dossier, 'secret.txt');
+  // Un secret d'avant l'umask de server.js (644) est ramené à 600 par le stockage, au démarrage,
+  // avec tout le dossier de données (store.restreindreDroits, ticket #80).
   if (fs.existsSync(fichier)) {
-    // Un secret créé avant l'umask de server.js était en 644. Un échec (fichier d'un autre
-    // propriétaire) ne doit pas empêcher le démarrage : il se signale au journal.
-    try { fs.chmodSync(fichier, 0o600); } catch (e) { console.error('secret.txt : droits non restreints —', e.message); }
     return fs.readFileSync(fichier, 'utf-8').trim();
   }
   const secret = crypto.randomBytes(32).toString('hex');
@@ -65,6 +64,7 @@ const generationDe = (utilisateur) => utilisateur.generation || 0;
 
 /**
  * creerAuth({ store, version }) → { routeur, requireAuth }
+ * Précondition : store.load() a tourné — il ramène le secret existant à 600 (ticket #80).
  * `routeur` porte les routes publiques de compte, à monter sur /api AVANT l'API protégée.
  */
 function creerAuth({ store, version }) {
