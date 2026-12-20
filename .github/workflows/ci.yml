@@ -38,8 +38,8 @@ jobs:
       - run: npm ci
       - name: Tests (téléversement des reçus, récapitulatif PDF, état de la sauvegarde)
         run: npm test
-      - name: Aucune dépendance de production vulnérable (high ou critical)
-        run: npm audit --omit=dev --audit-level=high
+      - name: Aucune dépendance de production vulnérable (moderate, high ou critical)
+        run: npm audit --omit=dev --audit-level=moderate
 
   image:
     name: Image de production (contenu)
