@@ -1,7 +1,7 @@
 # List-dons — Spécifications
 
 > Fichier central des spécifications. **Source de vérité unique**, mis à jour à chaque évolution.
-> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-15
+> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-20
 
 ---
 
@@ -74,6 +74,7 @@
 | 2026-12-14 | 3.33    | Claude | **Déploiement : le contrôle APRÈS de 5Hostachy ne saute plus** (ticket #39) : un échec de `docker compose up` n'arrête plus `deploy/deploy-rpi2.sh` avant le relevé APRÈS — la régression du voisin est jugée d'abord (rollback si besoin), puis le script finit en code 2. La garde 80/443 lit la configuration résolue (`docker compose config`). La décision « régression ? » est une fonction pure ; `--autotest` rejoue 16 cas avec des doubles de `docker`, `ss`, `curl` (CI, job « Outillage »). |
 | 2026-12-15 | 3.34    | Claude | **HTTPS sur le réseau local** (ticket #48, option A de claude-config#778) : un Caddy `tls internal` dédié (`listdons_caddy`, port 8443, image épinglée, sans privilège, plafonné) sert List-dons devant `listdons_app`. L'application ne croit `X-Forwarded-For` / `-Proto` que de lui (`LISTDONS_PROXY`, `prototype/lib/transport.js`) : la limitation de débit reste par appareil et non falsifiable. Sur le chemin HTTPS, cookie `__Host-ld_session` `Secure` ; en HTTP, `ld_session` inchangé — aucun passage ne bloque l'autre. Le port HTTP 8080 reste ouvert jusqu'à l'installation de la racine sur les appareils ; HSTS, sur interrupteur, attend son retrait (il vaut pour l'hôte, pas pour le port). |
 | 2026-12-15 | 3.35    | Claude | **Serveur sous un compte non root** (ticket #48) : l'image tourne sous `node` (uid 1000) ; un service jetable du compose (`proprietaire`) remet le volume `listdons_data` à ce compte avant chaque démarrage. Un fichier de données illisible (droits) arrête désormais le démarrage : le filet `.bak` ne sert qu'à une base **corrompue** (erreur d'analyse), jamais à une base illisible qu'il remplacerait par une version antérieure. La sauvegarde lit le volume en root explicite ; l'essai de restauration tourne sous `node`. |
+| 2026-12-20 | 3.36    | Claude | **Données existantes ramenées à 700/600** (ticket #80, suite de claude-config#778) : l'umask du 13/12 ne valait que pour les fichiers créés depuis ; en production, le dossier de données et `uploads/` restaient en 755, la base, son `.bak` et les reçus en 644. Au démarrage, le stockage (`store.restreindreDroits`, seul endroit, secret de session compris) ramène les dossiers à 700 et les fichiers à 600, sans suivre de lien symbolique ; un échec se signale au journal sans arrêter le démarrage. `save()` pose 600 sur son fichier temporaire : un `.tmp` resté d'une coupure gardait son mode à la réouverture, puis devenait la base. Le `.bak` reprend le mode de la base (mesuré sous Linux). Test : `test/fichiers.test.js`. |
 
 ---
 

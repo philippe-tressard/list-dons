@@ -91,7 +91,7 @@ Le certificat racine ne contient aucun secret (la clé reste dans le volume) ; i
 
 ## Compte du serveur (non root)
 
-L'application tourne sous le compte `node` de son image (uid 1000), jamais root (ticket #48). Le service jetable `proprietaire` remet le volume `listdons_data` à ce compte avant chaque démarrage (`chown -R`, sans réseau, réduit aux droits `CHOWN` et `DAC_READ_SEARCH`) : il a converti la base et les reçus d'avant, écrits en root, et rattrape une restauration faite en root.
+L'application tourne sous le compte `node` de son image (uid 1000), jamais root (ticket #48). Le service jetable `proprietaire` remet le volume `listdons_data` à ce compte avant chaque démarrage (`chown -R`, sans réseau, réduit aux droits `CHOWN` et `DAC_READ_SEARCH`) : il a converti la base et les reçus d'avant, écrits en root, et rattrape une restauration faite en root. Au démarrage, l'application ramène ensuite tout le volume à 700 pour les dossiers et 600 pour les fichiers (ticket #80) : seul `node` les lit. La sauvegarde (`tar` en root) et l'essai de restauration (extraction sous `node`, propriétaire de ce qu'il extrait) n'en dépendent pas.
 
 Un fichier de données que ce compte ne peut pas lire **arrête le démarrage** (journal : `EACCES`) : le serveur ne repart jamais du filet `.bak`, d'une base vide ni d'un secret neuf. La sauvegarde lit le volume en root explicite (`--user 0`, lecture seule) ; l'essai de restauration tourne sous `node`, le compte qui servira la base.
 
