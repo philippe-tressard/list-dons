@@ -20,6 +20,28 @@ function ensureDirs() {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
+// Droits du dossier de données : lisible de son seul propriétaire (claude-config#778). L'umask
+// de server.js ne vaut que pour ce qui est créé depuis le 13/12/2026 ; ce qui existait avant
+// (relevé en production le 17/12 : dossiers en 755, base, .bak et reçus en 644) est ramené ici,
+// à chaque démarrage, une seule fois pour tout le dossier — secret de session compris (ticket
+// #80). Un lien symbolique n'est jamais suivi : il pourrait désigner un fichier hors du dossier.
+// Un échec (fichier d'un autre propriétaire) n'arrête pas le démarrage : il se signale au
+// journal, fichier par fichier.
+const DROITS = { dossier: 0o700, fichier: 0o600 };
+function restreindreDroits(racine = DATA_DIR) {
+  const restreindre = (chemin, droits) => {
+    try { fs.chmodSync(chemin, droits); } catch (e) { console.error(`${path.relative(racine, chemin) || '.'} : droits non restreints —`, e.message); }
+  };
+  (function parcourir(dossier) {
+    restreindre(dossier, DROITS.dossier);
+    for (const entree of fs.readdirSync(dossier, { withFileTypes: true })) {
+      const chemin = path.join(dossier, entree.name);
+      if (entree.isDirectory()) parcourir(chemin);
+      else if (entree.isFile()) restreindre(chemin, DROITS.fichier);
+    }
+  })(racine);
+}
+
 const BASE_VIDE = Object.freeze({
   utilisateur: null,           // { identifiant, hash }
   exercices: [],               // { annee, revenuImposable(cents|null) }
@@ -33,6 +55,7 @@ let db = null;
 
 function load() {
   ensureDirs();
+  restreindreDroits();
   if (!fs.existsSync(DB_FILE)) {
     db = JSON.parse(JSON.stringify(BASE_VIDE));
     save();
@@ -67,6 +90,10 @@ function save() {
   const tmp = DB_FILE + '.tmp';
   const fd = fs.openSync(tmp, 'w');
   try {
+    // Un .tmp resté d'une coupure garde son mode à la réouverture, puis devient db.json par
+    // rename : 600 posé ici, quel que soit l'umask (ticket #80). Le .bak, copie de db.json,
+    // en reprend le mode.
+    fs.fchmodSync(fd, DROITS.fichier);
     fs.writeSync(fd, JSON.stringify(db, null, 2));
     fs.fsyncSync(fd);
   } finally {
@@ -79,4 +106,4 @@ function save() {
 function get() { return db || load(); }
 const uid = () => require('crypto').randomUUID();
 
-module.exports = { load, save, get, uid, UPLOAD_DIR, DATA_DIR, FICHIER_BASE, DOSSIER_RECUS, BASE_VIDE };
+module.exports = { load, save, get, uid, restreindreDroits, UPLOAD_DIR, DATA_DIR, FICHIER_BASE, DOSSIER_RECUS, BASE_VIDE };
