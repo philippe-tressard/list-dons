@@ -64,6 +64,7 @@ const generationDe = (utilisateur) => utilisateur.generation || 0;
 
 /**
  * creerAuth({ store, version }) → { routeur, requireAuth }
+ * Précondition : store.load() a tourné — il ramène le secret existant à 600 (ticket #80).
  * `routeur` porte les routes publiques de compte, à monter sur /api AVANT l'API protégée.
  */
 function creerAuth({ store, version }) {

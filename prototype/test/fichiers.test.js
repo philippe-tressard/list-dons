@@ -161,3 +161,21 @@ test('un fichier dont les droits ne se changent pas est signalé au journal, san
     assert.match(erreurs.join('\n'), /secret\.txt.*EPERM/);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+test('un sous-dossier illisible d\'un autre propriétaire est signalé, sans arrêter le démarrage', { skip: ROOT && 'root lit tout : le cas ne se fabrique pas' }, () => {
+  const store = require('../lib/store');
+  const d = dossierAvec({ 'db.json': '{}' });
+  fs.chmodSync(path.join(d, 'db.json'), 0o644);
+  fs.chmodSync(path.join(d, 'uploads'), 0o000);
+  const erreurs = [];
+  const consoleError = console.error;
+  const retablir = refuserChmod('uploads');
+  console.error = (...a) => erreurs.push(a.join(' '));
+  try {
+    store.restreindreDroits(d);
+  } finally { retablir(); console.error = consoleError; }
+  try {
+    assert.strictEqual(mode(path.join(d, 'db.json')).toString(8), '600');
+    assert.match(erreurs.join('\n'), /uploads : contenu non parcouru.*EACCES/);
+  } finally { fs.chmodSync(path.join(d, 'uploads'), 0o700); fs.rmSync(d, { recursive: true, force: true }); }
+});

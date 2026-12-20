@@ -29,12 +29,15 @@ function ensureDirs() {
 // journal, fichier par fichier.
 const DROITS = { dossier: 0o700, fichier: 0o600 };
 function restreindreDroits(racine = DATA_DIR) {
+  const signaler = (chemin, quoi, e) => console.error(`${path.relative(racine, chemin) || '.'} : ${quoi} —`, e.message);
   const restreindre = (chemin, droits) => {
-    try { fs.chmodSync(chemin, droits); } catch (e) { console.error(`${path.relative(racine, chemin) || '.'} : droits non restreints —`, e.message); }
+    try { fs.chmodSync(chemin, droits); } catch (e) { signaler(chemin, 'droits non restreints', e); }
   };
   (function parcourir(dossier) {
     restreindre(dossier, DROITS.dossier);
-    for (const entree of fs.readdirSync(dossier, { withFileTypes: true })) {
+    let entrees;
+    try { entrees = fs.readdirSync(dossier, { withFileTypes: true }); } catch (e) { signaler(dossier, 'contenu non parcouru', e); return; }
+    for (const entree of entrees) {
       const chemin = path.join(dossier, entree.name);
       if (entree.isDirectory()) parcourir(chemin);
       else if (entree.isFile()) restreindre(chemin, DROITS.fichier);
