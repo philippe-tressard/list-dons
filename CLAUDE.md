@@ -107,7 +107,8 @@ que chaque worktree joue son propre hook :
 git config core.hooksPath .githooks && git config pull.ff only
 ```
 
-`.githooks/pre-commit` refuse un commit sur une base en retard sur `origin/main`, puis
+`.githooks/pre-commit` refuse un commit sur une base en retard sur `origin/main` (le script partagé de
+claude-config, `retard-amont.sh`, appelé et jamais recopié, #84), puis
 rejoue le moteur fiscal et le contrôle des données fictives. Le rapport de session
 (`.claude/env-report.sh`) signale un clone non armé ; il n'affiche que l'état vivant,
 le reste vient du registre `~/.claude/projets.json` par le hook global (ticket #26).
