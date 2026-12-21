@@ -1,12 +1,10 @@
 #!/bin/bash
 # Garde-fou de l'outillage du poste (tickets #25 et #26). Lancé en CI, job « Outillage ».
 #
-# 1. `.githooks/pre-commit` (#25, standards/08 §2) : versionné en 100755, il REFUSE un
-#    commit sur une branche en retard sur origin/main — branche de travail ou branche
-#    de lot sans amont, comme celles des worktrees — et laisse passer une branche à
-#    jour, la fusion qui resynchronise et la dérogation ALLOW_STALE=1. Le hook est
-#    EXÉCUTÉ par un vrai `git commit`, dans des dépôts jetables : relire son texte ne
-#    prouverait rien (standards/04).
+# 1. `.githooks/pre-commit` (#25, #84, standards/08 §2) : versionné en 100755, il APPELLE le
+#    contrôle de retard de claude-config (une seule source, #836, éprouvée là-bas) et en suit
+#    le verdict. Il est EXÉCUTÉ par un vrai `git commit`, dans des dépôts jetables, avec un faux
+#    script partagé : relire son texte ne prouverait rien (standards/04).
 # 2. `.claude/env-report.sh` (#26) : l'état VIVANT seulement. Le projet, l'étiquette,
 #    la banque de mémoire et le chemin d'un autre projet, le hook SessionStart global
 #    les lit dans ~/.claude/projets.json ; recopiés ici, ils avaient divergé (chemins
@@ -54,45 +52,41 @@ preparer() {
   (cd "$TMP/autre" && echo deux >> f && gitj commit -qam deux && gitj push -q origin main) || return 1
 }
 
-# cas_commit <libellé> <accepté|refusé> <commande préparatoire dans le clone> [ALLOW_STALE]
-cas_commit() {
-  local libelle="$1" attendu="$2" prep="$3" derogation="${4:-}" obtenu
+# Le retard sur l'amont se mesure par le script de claude-config (#836, retard_amont.py --selftest
+# là-bas), absent de la CI : ici, seulement que le hook l'APPELLE, avec la bonne branche, qu'il en
+# suit le verdict, qu'il n'en garde aucune copie, et qu'il dit INCONNU quand le script manque.
+cas_hook() { # cas_hook <libellé> <accepté|refusé> <CLAUDE_CONFIG_DIR> [ALLOW_STALE]
+  local libelle="$1" attendu="$2" config="$3" obtenu
   preparer || { echoue "$libelle : dépôt jetable non construit (INCONNU)"; return; }
-  # Une préparation ratée ferait juger un autre cas que celui annoncé.
-  ( cd "$TMP/clone" && eval "$prep" ) >"$TMP/sortie" 2>&1 \
-    || { echoue "$libelle : préparation en échec (INCONNU)"; sed 's/^/    /' "$TMP/sortie" >&2; return; }
+  rm -f "$TMP/appel"
   if ( cd "$TMP/clone" && echo "$libelle" >> g && gitj add g \
-       && ALLOW_STALE="$derogation" gitj commit -qm essai ) >"$TMP/sortie" 2>&1
+       && CLAUDE_CONFIG_DIR="$config" gitj commit -qm essai ) >"$TMP/sortie" 2>&1
   then obtenu=accepté
-  # Un refus ne compte que s'il vient du hook, pas d'une identité git ou d'un contrôle rapide.
-  elif grep -q "Commit refusé" "$TMP/sortie"; then obtenu=refusé
+  elif grep -q "refus du faux script" "$TMP/sortie"; then obtenu=refusé
   else obtenu="refusé pour une autre cause"; fi
   if [ "$attendu" = "$obtenu" ]; then reussi; else
     echoue "commit « $libelle » : attendu $attendu, obtenu $obtenu"; sed 's/^/    /' "$TMP/sortie" >&2; fi
 }
-
-cas_commit "main en retard sur origin/main"            refusé  ":"
-cas_commit "branche de lot sans amont, en retard"      refusé  "gitj switch -qc lot"
-cas_commit "branche de lot avec commits, en retard"    refusé  "gitj switch -qc lot && echo x > h && gitj add h && gitj commit -qnm x"
-cas_commit "main resynchronisée"                       accepté "gitj fetch -q && gitj merge -q --ff-only origin/main"
-cas_commit "branche de lot partie d'origin/main à jour" accepté "gitj fetch -q && gitj switch -qc lot origin/main"
-cas_commit "dérogation ALLOW_STALE=1"                  accepté ":" 1
-cas_commit "fusion de resynchronisation en conflit"    accepté \
-  "gitj switch -qc lot && echo conflit > f && gitj commit -qnam conflit && gitj fetch -q \
-   && { gitj merge -q origin/main; echo résolu > f; gitj add f; }"
-
-# Retard non mesurable : INCONNU dit sur la sortie d'erreur, sans bloquer. Le message
-# propre au retard est exigé : les contrôles rapides absents du dépôt jetable disent
-# aussi INCONNU, et suffiraient à un motif plus large.
-inconnu() { # inconnu <libellé> <commande préparatoire dans le clone>
-  preparer && ( cd "$TMP/clone" && eval "$2" ) >/dev/null 2>&1 \
-    || { echoue "$1 : préparation en échec (INCONNU)"; return; }
-  if ( cd "$TMP/clone" && echo x >> g && gitj add g && gitj commit -qm essai ) >"$TMP/sortie" 2>&1 \
-     && grep -q "retard NON mesuré" "$TMP/sortie"; then reussi; else
-    echoue "$1 : le hook doit laisser passer en disant « retard NON mesuré »"; sed 's/^/    /' "$TMP/sortie" >&2; fi
+# Un faux script partagé : il note ses arguments, puis rend le verdict demandé.
+faux_script() { # faux_script <dossier> <code>
+  mkdir -p "$1/skills/nouveau-projet"
+  printf '#!/bin/sh\necho "$@" > "%s/appel"\n[ "%s" = 0 ] || echo "refus du faux script" >&2\nexit %s\n' "$TMP" "$2" "$2" \
+    > "$1/skills/nouveau-projet/retard-amont.sh"
+  chmod +x "$1/skills/nouveau-projet/retard-amont.sh"
 }
-inconnu "sans origin/main"            "git remote remove origin"
-inconnu "branche orpheline (HEAD vide)" "gitj switch -q --orphan neuve"
+faux_script "$TMP/cfg-refus" 1
+faux_script "$TMP/cfg-ok" 0
+cas_hook "le script partagé refuse : le commit est refusé" refusé "$TMP/cfg-refus"
+cas_hook "le script partagé accepte : le commit passe"      accepté "$TMP/cfg-ok"
+if [ "$(cat "$TMP/appel" 2>/dev/null)" = "main" ]; then reussi; else
+  echoue "le hook doit appeler le script avec la branche de travail « main » (reçu : $(cat "$TMP/appel" 2>/dev/null))"; fi
+# Script absent : INCONNU dit sur la sortie d'erreur, sans bloquer.
+preparer && ( cd "$TMP/clone" && echo x >> g && gitj add g && CLAUDE_CONFIG_DIR="$TMP/vide" gitj commit -qm essai ) >"$TMP/sortie" 2>&1 \
+  && grep -q "retard sur l'amont NON mesuré (INCONNU)" "$TMP/sortie" && reussi \
+  || { echoue "script partagé absent : le hook doit laisser passer en disant INCONNU"; sed 's/^/    /' "$TMP/sortie" >&2; }
+# Aucune copie du contrôle dans le hook : ni fetch, ni rev-list --count, ni @{u}.
+if grep -vE '^[[:space:]]*#' "$CROCHET" | grep -qE 'git[[:space:]]+fetch|rev-list[[:space:]]+--count|@\{u(pstream)?\}'; then
+  echoue "le hook mesure le retard lui-même : appeler retard-amont.sh, sans copie (claude-config#836)"; else reussi; fi
 
 
 # ── 2. Le rapport d'environnement ─────────────────────────────────────────────
