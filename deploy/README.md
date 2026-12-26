@@ -141,11 +141,13 @@ cd ~/list-dons && rm -rf avant && mkdir avant && cp -a deploy prototype avant/
 Pour y revenir — Caddy s'arrête d'abord, sinon une version d'avant #79, où l'application publie elle-même 8080, trouverait le port pris :
 
 ```bash
-cd ~/list-dons && docker compose -f deploy/docker-compose.rpi2.yml rm -sf caddy
-rm -rf deploy prototype && cp -a avant/deploy avant/prototype . && cd deploy && bash deploy-rpi2.sh
+cd ~/list-dons && test -f avant/deploy/.env && test -f avant/prototype/server.js \
+  && docker compose -f deploy/docker-compose.rpi2.yml rm -sf caddy \
+  && rm -rf deploy prototype && cp -a avant/deploy avant/prototype . \
+  && cd deploy && bash deploy-rpi2.sh
 ```
 
-Les volumes (données, autorité de Caddy) ne sont touchés par aucun de ces gestes. `deploy/.env` est dans la copie.
+Rien n'est supprimé si la copie manque ou n'a pas le `.env` du nœud, qui n'existe nulle part ailleurs. Les volumes (données, autorité de Caddy) ne sont touchés par aucun de ces gestes.
 
 Les données (base + uploads) sont dans le volume `listdons_data`, indépendant de 5Hostachy.
 

@@ -1,8 +1,7 @@
 'use strict';
 /**
- * Fichiers de données lisibles de leur seul propriétaire (secret de session, base) et cookie
- * de session : en HTTP sur le réseau local, il reste utilisable (pas de `Secure`, que le
- * navigateur refuserait de renvoyer). claude-config#778.
+ * Fichiers de données lisibles de leur seul propriétaire (secret de session, base).
+ * claude-config#778. Le cookie de session : test/transport.test.js.
  */
 const test = require('node:test');
 const assert = require('node:assert');
