@@ -20,7 +20,7 @@
 
 3. RÈGLES NON NÉGOCIABLES :
    • ISOLATION rpi2 : 5Hostachy est co-hébergé et PRIORITAIRE. Préfixes listdons_*,
-     port 8080 (jamais 80/443), ~/list-dons (pas /opt, pas de sudo), ressources
+     ports 8443 (HTTPS) et 8080 (redirection), jamais 80/443, ~/list-dons (pas /opt, pas de sudo), ressources
      plafonnées, aucun couplage à bascule.sh / health-watch.sh.
      ⛔ `docker system prune` INTERDIT sur ce nœud (détruirait les volumes du voisin).
      Le script de déploiement contrôle 5Hostachy AVANT et APRÈS — ne pas le contourner.

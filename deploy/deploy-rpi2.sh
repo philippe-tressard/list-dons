@@ -13,12 +13,17 @@
 #   - en fin de déploiement, la sauvegarde : dernière archive récente et lisible,
 #     sinon le script finit en échec (code 3) sans rien défaire
 #
+#   - l'application ne publie AUCUN port (ticket #79) : elle n'est jointe que par Caddy, jamais
+#     en clair. Jugé sur la configuration résolue avant `up`, puis constaté après : le port HTTP
+#     redirige vers HTTPS sans rien servir, sinon code 5
 #   - en fin de déploiement aussi, le chemin HTTPS (Caddy, ticket #48) : il répond avec un
-#     certificat de l'autorité interne, sinon code 4 — le port HTTP reste servi
+#     certificat de l'autorité interne, sinon code 4 — c'est la seule porte de l'application
 #
 #  Codes : 0 OK · 1 abandon (garde-fou, ou régression de 5Hostachy → rollback)
 #          2 `up` en échec, 5Hostachy intact · 3 déployé, sauvegarde pas à jour
-#          4 déployé, HTTPS ne répond pas (HTTP servi)
+#          4 déployé, HTTPS ne répond pas : List-dons est INJOIGNABLE (README, « Revenir à la
+#            version précédente ») · 5 déployé, le port HTTP ne redirige pas
+#          Plusieurs échecs : le premier de 4, 5, 3 donne le code ; chacun est écrit.
 #
 #  Usage (sur le RPi2, dans ce dossier) :
 #     cp .env.example .env   # ajuster si besoin
@@ -67,6 +72,17 @@ ports_interdits() {
   grep -q '"published"' <<<"$config" || { echo "aucun port publié lu dans la configuration (INCONNU)"; return 1; }
 }
 
+# L'application ne publie rien elle-même (ticket #79) : un port publié par `app`, ou le réseau de
+# l'hôte, la servirait en clair à côté de Caddy. Compose rend ici `app` et ses dépendances, sans
+# Caddy. Une configuration sans `app` ne prouve rien : c'est un abandon.
+app_exposee() {
+  local config
+  config=$(docker compose -f "$COMPOSE" config --format json app) || { echo "configuration de l'application illisible"; return 1; }
+  config=$(tr -d ' \n' <<<"$config")
+  grep -q '"app":{' <<<"$config" || { echo "service app non lu dans la configuration (INCONNU)"; return 1; }
+  if grep -Eq '"published":|"network_mode":"host"' <<<"$config"; then echo "l'application publie un port : elle serait servie en clair"; return 1; fi
+}
+
 # Lu ici en plus de l'application, qui n'en montre que l'âge (bandeau, ticket #43).
 verifier_sauvegarde() { bash backup-listdons.sh --verifier; }
 
@@ -86,6 +102,26 @@ verifier_https() {
     sleep 2
   done
   rm -f "$racine"; echo "HTTPS KO : $url ne répond pas avec un certificat de l'autorité interne"; return 1
+}
+
+# Décision pure : juger_redirection <code> <destination> <corps> <destination attendue> → le motif
+#   d'un refus, rien si le port HTTP mène à HTTPS sans servir l'application.
+juger_redirection() {
+  if grep -q '"version"' <<<"$3"; then echo "l'application y est servie en clair"
+  elif [ "$1" != 302 ]; then echo "réponse $1, 302 attendu"
+  elif [ "$2" != "$4" ]; then echo "mène à « $2 », « $4 » attendu"; fi
+}
+# Le port HTTP, demandé sur la première adresse de LISTDONS_HOTES : même hôte, chemin et paramètres
+# gardés. Passe après verifier_https : Caddy a déjà eu le temps de démarrer.
+verifier_redirection() {
+  local hote chemin='/api/session?controle=79' corps mesure motif
+  hote="$(printf '%s' "${LISTDONS_HOTES%%,*}" | tr -d ' ')"; hote="${hote#https://}"; hote="${hote%%[:/]*}"
+  corps="$(mktemp)"
+  mesure="$(curl -s --max-time 5 -o "$corps" -w '%{http_code} %{redirect_url}' "http://$hote:$LISTDONS_PORT$chemin")" || true
+  motif="$(juger_redirection "${mesure%% *}" "${mesure#* }" "$(cat "$corps")" "https://$hote:${LISTDONS_HTTPS_PORT:-8443}$chemin")"
+  rm -f "$corps"
+  if [ -n "$motif" ]; then echo "port HTTP KO : http://$hote:$LISTDONS_PORT — $motif"; return 1; fi
+  echo "port HTTP OK : http://$hote:$LISTDONS_PORT mène à HTTPS, rien n'y est servi"
 }
 
 deployer() {
@@ -111,6 +147,7 @@ deployer() {
   esac
   local motif
   if ! motif=$(ports_interdits); then red "ABORT : $motif — interdit."; exit 1; fi
+  if ! motif=$(app_exposee); then red "ABORT : $motif — interdit (ticket #79)."; exit 1; fi
 
   echo "== Contrôle AVANT (5Hostachy) =="
   local BEFORE_CONT BEFORE_80 BEFORE_443 BEFORE_H AFTER_CONT AFTER_80 AFTER_443 AFTER_H REG up_code=0
@@ -155,17 +192,21 @@ deployer() {
   fi
 
   grn "OK : List-dons déployé, 5Hostachy intact."
-  local IP
-  IP="$(hostname -I 2>/dev/null | awk '{print $1}')" || IP=""
-  echo "Accès LAN : http://${IP:-<ip-du-rpi2>}:$LISTDONS_PORT · HTTPS : $LISTDONS_HOTES"
+  echo "Accès LAN : $LISTDONS_HOTES (le port HTTP $LISTDONS_PORT y mène)"
   echo "État List-dons :"; docker compose -f "$COMPOSE" ps
 
-  # --- HTTPS (Caddy) : un échec n'arrête rien, HTTP reste servi ; il fait finir en code 4 ---
-  local https_code=0
+  # --- HTTPS (Caddy), seule porte de l'application, puis le port HTTP qui y mène ---
+  local transport_code=0
   echo "== HTTPS (Caddy, autorité interne) =="
   if ! verifier_https; then
-    red "!! List-dons est servi en HTTP, mais pas en HTTPS (ligne ci-dessus) : docker logs listdons_caddy."
-    https_code=4
+    red "!! List-dons est INJOIGNABLE : HTTPS est sa seule porte (ligne ci-dessus). docker logs listdons_caddy,"
+    red "!! sinon README, « Revenir à la version précédente »."
+    transport_code=4
+  fi
+  echo "== Redirection du port HTTP =="
+  if ! verifier_redirection; then
+    red "!! Le port HTTP ne mène pas à HTTPS (ligne ci-dessus) : docker logs listdons_caddy."
+    [ "$transport_code" != 0 ] || transport_code=5
   fi
 
   # --- Sauvegarde : la dernière archive est-elle récente et lisible ? --------
@@ -175,9 +216,9 @@ deployer() {
   if ! verifier_sauvegarde; then
     red "!! List-dons est déployé, mais sa sauvegarde n'est pas à jour (ligne ci-dessus)."
     red "!! Tâche planifiée et lancement à la main : README, « Sauvegarde »."
-    exit 3
+    [ "$transport_code" != 0 ] || exit 3
   fi
-  return "$https_code"
+  return "$transport_code"
 }
 
 # ── Autotest : le vrai déroulé, avec des doubles de docker, ss, curl, sleep ───
@@ -189,12 +230,13 @@ autotest() {
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" EXIT
   # Le cas : ce que voient les doubles. phase=avant jusqu'au `up`, puis apres.
-  local phase cont_av cont_ap p80_av p80_ap h_av h_ap up_rend publie publie_https https_rend sauvegarde_rend journal
+  local phase cont_av cont_ap p80_av p80_ap h_av h_ap up_rend publie publie_https publie_app reseau_app https_rend redirection_rend sauvegarde_rend journal
   docker() {
     echo "docker $*" >> "$journal"
     case "$*" in
       "ps --filter name=hostachy"*) if [ "$phase" = avant ]; then printf '%s\n' "$cont_av"; else printf '%s\n' "$cont_ap"; fi ;;
-      *" config --format json") printf '{"name":"listdons","services":{"app":{"ports":[{"mode":"ingress",%s"target":8080,"published":"%s","protocol":"tcp"}]},"caddy":{"ports":[{"mode":"ingress","target":8443,"published":"%s","protocol":"tcp"}]}}}\n' "${publie_ip:+\"host_ip\":\"$publie_ip\",}" "$publie" "$publie_https" ;;
+      *" config --format json app") printf '{"name":"listdons","services":{"app":{%s"image":"listdons-app:latest"%s}}}\n' "${reseau_app:+\"network_mode\":\"$reseau_app\",}" "${publie_app:+,\"ports\":[{\"mode\":\"ingress\",\"target\":8080,\"published\":\"$publie_app\"\}]}" ;;
+      *" config --format json") printf '{"name":"listdons","services":{"caddy":{"ports":[{"mode":"ingress",%s"target":8080,"published":"%s","protocol":"tcp"},{"mode":"ingress","target":8443,"published":"%s","protocol":"tcp"}]}}}\n' "${publie_ip:+\"host_ip\":\"$publie_ip\",}" "$publie" "$publie_https" ;;
       *" up -d --build") phase=apres; return "$up_rend" ;;
       *) return 0 ;;
     esac
@@ -206,16 +248,16 @@ autotest() {
   }
   curl() { local etat; if [ "$phase" = avant ]; then etat="$h_av"; else etat="$h_ap"; fi; [ "$etat" = ok ]; }
   sleep() { :; }
-  hostname() { echo 192.0.2.10; }
   verifier_sauvegarde() { return "$sauvegarde_rend"; }
   verifier_https() { return "$https_rend"; }
+  verifier_redirection() { return "$redirection_rend"; }
 
   # cas <libellé> <code attendu> <rollback attendu oui|non> <APRÈS attendu oui|non> <up appelé oui|non>
   #     puis les variables du cas, en affectations : cont_ap=… up_rend=… etc.
   cas() {
     local libelle="$1" attendu="$2" rollback="$3" apres="$4" up="$5" obtenu r a u; shift 5
     phase=avant; cont_av="hostachy_app=running"; cont_ap="$cont_av"; p80_av=up; p80_ap=up
-    h_av=ok; h_ap=ok; up_rend=0; publie=8080; publie_https=8443; publie_ip=""; sauvegarde_rend=0; https_rend=0; LISTDONS_PORT=""; LISTDONS_HOTES=""
+    h_av=ok; h_ap=ok; up_rend=0; publie=8080; publie_https=8443; publie_ip=""; publie_app=""; reseau_app=""; sauvegarde_rend=0; https_rend=0; redirection_rend=0; LISTDONS_PORT=""; LISTDONS_HOTES=""
     HOSTACHY_HEALTH_URL="http://127.0.0.1/api/health"
     local v; for v in "$@"; do eval "$v"; done
     journal="$tmp/journal"; : > "$journal"
@@ -243,13 +285,18 @@ autotest() {
   cas "LISTDONS_PORT=443 : abandon avant up"              1 non non non LISTDONS_PORT=443
   cas "déployé, sauvegarde pas à jour : code 3"           3 non oui oui sauvegarde_rend=1
   cas "déployé, HTTPS muet : code 4, sans rollback"       4 non oui oui https_rend=1
-  cas "HTTPS muet ET sauvegarde pas à jour : code 3"      3 non oui oui https_rend=1 sauvegarde_rend=1
+  cas "HTTPS muet ET sauvegarde pas à jour : code 4, le plus grave" 4 non oui oui https_rend=1 sauvegarde_rend=1
+  cas "le port HTTP ne redirige pas : code 5"             5 non oui oui redirection_rend=1
+  cas "HTTPS muet ET port HTTP sans redirection : code 4" 4 non oui oui https_rend=1 redirection_rend=1
+  cas "l'application publie 8080 : abandon avant up"      1 non non non publie_app=8080
+  cas "l'application publie un autre port : abandon"      1 non non non publie_app=9000
+  cas "l'application sur le réseau de l'hôte : abandon"   1 non non non reseau_app=host
   cas "Caddy publié sur 443 : abandon avant up"           1 non non non publie_https=443
   cas "LISTDONS_HOTES sans https:// : abandon avant up"  1 non non non LISTDONS_HOTES=192.0.2.10:8443
   unset LISTDONS_PORT LISTDONS_HOTES
 
   # La santé non déclarée se DIT dans le relevé.
-  phase=avant; HOSTACHY_HEALTH_URL=""; up_rend=0; publie=8080; publie_https=8443; publie_ip=""; sauvegarde_rend=0; https_rend=0
+  phase=avant; HOSTACHY_HEALTH_URL=""; up_rend=0; publie=8080; publie_https=8443; publie_ip=""; publie_app=""; reseau_app=""; sauvegarde_rend=0; https_rend=0; redirection_rend=0
   cont_av=x; cont_ap=x; p80_av=up; p80_ap=up; journal="$tmp/journal"
   set +e; ( set -e; deployer ) > "$tmp/sortie" 2>&1; set -e
   if grep -q "santé de 5Hostachy : non contrôlée" "$tmp/sortie"; then ok=$((ok+1)); else
@@ -260,7 +307,18 @@ autotest() {
   [ "$(juger_regression a b up down up down ok ko)" = "conteneurs-hostachy port80 port443 health" ] && ok=$((ok+1)) || { ko=$((ko+1)); echo "KO : juger_regression tout perdu" >&2; }
   [ -z "$(juger_regression a a down down down down skip skip)" ] && ok=$((ok+1)) || { ko=$((ko+1)); echo "KO : juger_regression rien à perdre" >&2; }
 
-  unset -f docker ss curl sleep hostname
+  # La redirection : chaque refus a son motif, la bonne réponse n'en a aucun.
+  juge() { # juge <motif attendu, vide = accepté> <arguments de juger_redirection…>
+    local attendu="$1" obtenu; shift; obtenu="$(juger_redirection "$@")"
+    if { [ -z "$attendu" ] && [ -z "$obtenu" ]; } || { [ -n "$attendu" ] && grep -q "$attendu" <<<"$obtenu"; }; then ok=$((ok+1)); else
+      ko=$((ko+1)); echo "KO : juger_redirection $* — attendu « $attendu », obtenu « $obtenu »" >&2; fi
+  }
+  juge ""              302 https://h:8443/a "" https://h:8443/a
+  juge "servie en clair" 200 "" '{"version":"0.0.0"}' https://h:8443/a
+  juge "302 attendu"   000 "" "" https://h:8443/a
+  juge "mène à"        302 https://h:8443/ "" https://h:8443/a
+
+  unset -f docker ss curl sleep
   echo "deploy-rpi2 --autotest : $ok OK, $ko KO"
   [ "$ok" -gt 0 ] || { echo "KO : aucun cas jugé — l'autotest n'a pas tourné" >&2; return 1; }
   [ "$ko" -eq 0 ]

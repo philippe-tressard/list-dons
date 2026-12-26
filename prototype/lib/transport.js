@@ -1,20 +1,20 @@
 'use strict';
 /**
- * Transport : HTTP sur le port LAN, HTTPS par le Caddy `tls internal` du projet Compose
- * (ticket #48, claude-config#778). Ce module, et lui seul, décide quel pair est un proxy de
- * confiance et quand envoyer HSTS ; lib/auth.js en tire le nom et l'attribut `Secure` du
- * cookie (req.secure). Garde-fou : test/transport.test.js.
+ * Transport : HTTPS seul, par le Caddy `tls internal` du projet Compose ; le port HTTP du réseau
+ * local ne fait que rediriger, dans Caddy (deploy/Caddyfile, tickets #48 et #79,
+ * claude-config#778). Ce module, et lui seul, décide quel pair est un proxy de confiance et
+ * quand envoyer HSTS. Garde-fou : test/transport.test.js.
  *
  * `trust proxy` est borné à l'adresse du proxy désigné par LISTDONS_PROXY (nom du service
- * Compose, résolu par le DNS du réseau `listdons_net`, ou une IP) : un client qui joint
- * directement le port LAN et forge X-Forwarded-For ou -Proto ne change ni req.ip (limitation
- * de débit, claude-config#776) ni req.secure. Faire confiance au sous-réseau entier serait
- * faux : la passerelle du réseau Docker, par où arrivent les clients du port LAN, en fait partie.
+ * Compose, résolu par le DNS du réseau `listdons_net`, ou une IP) : un client qui joindrait
+ * directement l'application et forgerait X-Forwarded-For ou -Proto ne change ni req.ip
+ * (limitation de débit, claude-config#776) ni req.secure. Faire confiance au sous-réseau entier
+ * serait faux : la passerelle du réseau Docker, par où arrive l'hôte, en fait partie.
  *
  * L'adresse du proxy se relit périodiquement (un conteneur recréé change d'IP). Tant qu'elle
- * n'est pas connue, AUCUN pair n'est cru : les requêtes HTTPS sont vues comme HTTP (cookie
- * sans `Secure`, pas de HSTS) et l'IP limitée est celle du proxy — plus strict, jamais
- * contournable.
+ * n'est pas connue, AUCUN pair n'est cru : les requêtes HTTPS sont vues comme HTTP (pas de
+ * HSTS) et l'IP limitée est celle du proxy — plus strict, jamais contournable. La session n'en
+ * dépend pas : son cookie est toujours `Secure` (lib/auth.js).
  */
 const dns = require('dns');
 
@@ -60,7 +60,10 @@ function confianceProxy(hote, { resoudre = resoudreParDns, intervalleMs = INTERV
   };
 }
 
-/** HSTS sur le seul chemin HTTPS, et seulement si `actif` (LISTDONS_HSTS=1, ticket #48). */
+/**
+ * HSTS sur le seul chemin HTTPS, et seulement si `actif` (LISTDONS_HSTS=1). Éteint en production,
+ * et à laisser éteint : la raison est écrite dans deploy/README.md, « HSTS » (ticket #79).
+ */
 const hsts = (actif) => (req, res, next) => {
   if (actif && req.secure) res.setHeader('Strict-Transport-Security', HSTS);
   next();

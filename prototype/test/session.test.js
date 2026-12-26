@@ -108,5 +108,5 @@ test('après /api/logout, le même jeton rejoué est refusé ; une autre session
 test('un jeton de la version précédente (sans génération) reste accepté : le déploiement ne déconnecte personne', () => avecServeur(async (srv) => {
   const secret = fs.readFileSync(path.join(srv.dossier, 'secret.txt'), 'utf-8').trim();
   const jeton = jwt.sign({ sub: COMPTE.identifiant }, secret, { expiresIn: '30d' });
-  assert.strictEqual((await lire(srv, '/api/exercices', `ld_session=${jeton}`)).status, 200);
+  assert.strictEqual((await lire(srv, '/api/exercices', `__Host-ld_session=${jeton}`)).status, 200);
 }));

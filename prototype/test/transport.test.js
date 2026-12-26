@@ -1,13 +1,13 @@
 'use strict';
 /**
- * Transport (ticket #48, claude-config#778) : List-dons est servi en HTTPS par un Caddy
- * `tls internal` posé devant lui, ET toujours en HTTP sur le port LAN tant que l'autorité de
- * Caddy n'est pas installée sur les appareils du foyer.
+ * Transport (tickets #48 et #79, claude-config#778) : List-dons n'est servi qu'en HTTPS, par le
+ * Caddy `tls internal` du projet Compose ; son port HTTP redirige (scripts/tester-transport.sh,
+ * en CI, l'éprouve sur le vrai Caddy).
  *
  * - Seul le proxy désigné (LISTDONS_PROXY) est cru sur X-Forwarded-For / -Proto : un client
  *   direct qui les forge ne change ni l'IP vue par la limitation de débit, ni le schéma.
- * - Sur le chemin HTTPS, le cookie de session est `Secure` et porte un autre nom
- *   (`__Host-ld_session`) : un passage par HTTPS n'empêche pas la connexion en HTTP.
+ * - Le cookie de session est toujours `__Host-ld_session`, `Secure` ; l'ancien `ld_session`
+ *   du port HTTP n'ouvre plus rien.
  * - HSTS n'est envoyé qu'en HTTPS, et seulement si LISTDONS_HSTS=1.
  */
 const test = require('node:test');
@@ -28,13 +28,27 @@ async function avecServeur(env, fn) {
   try { await fn(srv); } finally { srv.arreter(); }
 }
 
-test('client direct : un X-Forwarded-Proto forgé ne rend ni Secure ni HSTS', () => avecServeur({ LISTDONS_HSTS: '1' }, async (srv) => {
+test('client direct : un X-Forwarded-Proto forgé ne rend pas HSTS', () => avecServeur({ LISTDONS_HSTS: '1' }, async (srv) => {
   const r = await connexion(srv, { 'X-Forwarded-Proto': 'https' });
   assert.strictEqual(r.status, 200);
-  const c = cookieDe(r);
-  assert.match(c, /^ld_session=/);
-  assert.doesNotMatch(c, /;\s*Secure/i);
   assert.strictEqual(r.headers.get('strict-transport-security'), null);
+}));
+
+test('le cookie de session est toujours __Host- et Secure, même si le proxy n’est pas reconnu', () => avecServeur({}, async (srv) => {
+  const r = await connexion(srv);
+  const c = cookieDe(r);
+  assert.strictEqual(r.headers.getSetCookie().length, 1);
+  assert.match(c, /^__Host-ld_session=/);
+  assert.match(c, /;\s*Secure/i);
+  assert.match(c, /;\s*HttpOnly/i);
+  assert.match(c, /;\s*SameSite=Strict/i);
+}));
+
+test('l’ancien cookie ld_session (port HTTP) n’ouvre plus de session', () => avecServeur({}, async (srv) => {
+  const jeton = cookieDe(await connexion(srv)).split(';')[0].replace('__Host-', '');
+  assert.match(jeton, /^ld_session=./);
+  const s = await (await fetch(srv.url + '/api/session', { headers: { cookie: jeton } })).json();
+  assert.strictEqual(s.authenticated, false);
 }));
 
 test('client direct : un X-Forwarded-For forgé ne contourne pas la limitation de débit', () => avecServeur({}, async (srv) => {
@@ -52,19 +66,6 @@ test('via le proxy en HTTPS : cookie __Host- Secure, et la session tient', () =>
   assert.match(c, /;\s*Path=\//i);
   const jeton = c.split(';')[0];
   const s = await (await fetch(srv.url + '/api/session', { headers: { cookie: jeton, 'X-Forwarded-Proto': 'https' } })).json();
-  assert.strictEqual(s.authenticated, true);
-  // Le même jeton présenté en HTTP n'est pas lu : un navigateur ne l'enverrait pas.
-  const h = await (await fetch(srv.url + '/api/session', { headers: { cookie: jeton } })).json();
-  assert.strictEqual(h.authenticated, false);
-}));
-
-test('un passage par HTTPS n’empêche pas la connexion en HTTP (noms de cookie distincts)', () => avecServeur(VIA_PROXY, async (srv) => {
-  const https = cookieDe(await connexion(srv, { 'X-Forwarded-Proto': 'https' })).split(';')[0];
-  const r = await connexion(srv, { cookie: https });
-  const c = cookieDe(r);
-  assert.match(c, /^ld_session=/);
-  assert.doesNotMatch(c, /;\s*Secure/i);
-  const s = await (await fetch(srv.url + '/api/session', { headers: { cookie: c.split(';')[0] } })).json();
   assert.strictEqual(s.authenticated, true);
 }));
 

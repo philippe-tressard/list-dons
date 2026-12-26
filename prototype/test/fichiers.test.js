@@ -1,8 +1,7 @@
 'use strict';
 /**
- * Fichiers de données lisibles de leur seul propriétaire (secret de session, base) et cookie
- * de session : en HTTP sur le réseau local, il reste utilisable (pas de `Secure`, que le
- * navigateur refuserait de renvoyer). claude-config#778.
+ * Fichiers de données lisibles de leur seul propriétaire (secret de session, base).
+ * claude-config#778. Le cookie de session : test/transport.test.js.
  */
 const test = require('node:test');
 const assert = require('node:assert');
@@ -33,18 +32,6 @@ test('un secret existant en 644 est ramené à 600 au démarrage, et reste le m�
     assert.strictEqual(mode(secret).toString(8), '600');
     assert.strictEqual(fs.readFileSync(secret, 'utf-8'), avant, 'secret régénéré : les sessions seraient perdues');
   } finally { srv2.arreter(); }
-});
-
-test('en HTTP, le cookie de session est HttpOnly et SameSite=Strict, sans Secure : la connexion marche sur le réseau local', async () => {
-  const srv = await demarrer({ ...vide, utilisateur: utilisateurDeTest() });
-  try {
-    const r = await poster(srv, '/api/login', { identifiant: COMPTE.identifiant, password: COMPTE.motDePasse });
-    assert.strictEqual(r.status, 200);
-    const c = r.headers.get('set-cookie');
-    assert.match(c, /HttpOnly/i); assert.match(c, /SameSite=Strict/i);
-    assert.doesNotMatch(c, /;\s*Secure/i);
-    assert.strictEqual((await fetch(srv.url + '/api/exercices', { headers: { cookie: c.split(';')[0] } })).status, 200);
-  } finally { srv.arreter(); }
 });
 
 // ---- Conteneur non root (ticket #48) : un fichier de données illisible arrête le serveur ----

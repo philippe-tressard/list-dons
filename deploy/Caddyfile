@@ -1,6 +1,8 @@
 # Caddy de List-dons : HTTPS sur le réseau local, par une autorité interne (ticket #48).
 # Ne sert QUE List-dons, sur le port 8443 du conteneur publié en LISTDONS_HTTPS_PORT (jamais
-# 443, réservé à 5Hostachy). Aucun port 80 : ni redirection, ni défi ACME.
+# 443, réservé à 5Hostachy). Le port 8080, publié en LISTDONS_PORT, ne fait que rediriger vers
+# HTTPS (ticket #79). Aucun port 80 : pas de défi ACME.
+# Garde-fou : scripts/tester-transport.sh (CI, job « Transport »).
 # L'autorité racine (« Caddy Local Authority ») vit dans le volume listdons_caddy_data :
 # s'il est perdu, une nouvelle racine naît, et chaque appareil doit installer la nouvelle.
 {
@@ -12,6 +14,13 @@
 	# sans ce défaut, Caddy ne sait pas quel certificat présenter et coupe la poignée de main
 	# (« tlsv1 alert internal error », constaté au premier déploiement le 15/12/2026).
 	default_sni {$LISTDONS_SNI_DEFAUT:localhost}
+	# « http:// » saisi sur le port HTTPS : mené à https:// au lieu d'une erreur en texte brut.
+	servers :8443 {
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
 }
 
 # Adresses servies : LISTDONS_HOTES (deploy/.env du nœud), séparées par des virgules, par
@@ -21,4 +30,31 @@
 	# Caddy remplace X-Forwarded-For et -Proto venus du client (il ne fait confiance à aucun
 	# proxy en amont) ; l'application ne croit que lui (LISTDONS_PROXY, lib/transport.js).
 	reverse_proxy app:8080
+}
+
+# Le port en HTTP : un ancien favori mène à la même page en HTTPS ; l'application n'y est jamais servie.
+http://:8080 {
+	# Le cookie de session d'avant #79, sans `Secure`, que le navigateur enverrait encore en clair
+	# ici (les cookies ignorent le port). À retirer après le 31/01/2027 : il vivait 30 jours.
+	header Set-Cookie "ld_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
+
+	# Une page ouverte AVANT la redirection peut encore envoyer un formulaire : redirigé vers une
+	# autre origine, il serait bloqué par le navigateur sans explication. Il reçoit un message que
+	# l'écran affiche ; rien n'est enregistré.
+	@envoi not method GET HEAD
+	handle @envoi {
+		header Content-Type "application/json; charset=utf-8"
+		respond `{"error":"Rien n'a été enregistré : List-dons s'ouvre désormais en HTTPS. Rechargez la page, puis recommencez."}` 403
+	}
+
+	# Même hôte quand le certificat le nomme (LISTDONS_HOTES), sinon l'adresse par défaut : un autre
+	# nom du nœud mènerait à une erreur TLS. 302 et non 301 : un navigateur garde un 301 sans fin,
+	# il survivrait à un changement de port ou à un retour arrière.
+	@nomme expression `{env.LISTDONS_HOTES}.contains("//" + {host} + ":")`
+	handle @nomme {
+		redir https://{host}:{$LISTDONS_HTTPS_PORT:8443}{uri} 302
+	}
+	handle {
+		redir https://{$LISTDONS_SNI_DEFAUT:localhost}:{$LISTDONS_HTTPS_PORT:8443}{uri} 302
+	}
 }
