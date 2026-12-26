@@ -76,6 +76,26 @@ jobs:
       - name: Le port HTTP mène à HTTPS et ne sert jamais l'application en clair
         run: bash scripts/tester-transport.sh
 
+  essai-montee:
+    name: ESSAI TEMPORAIRE (montée depuis main, retour arrière)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          set -x
+          docker run -d --name hostachy_temoin alpine sleep 3600
+          mkdir ~/n && git archive origin/main deploy prototype | tar x -C ~/n
+          printf 'LISTDONS_HOTES="https://localhost:8443, https://essai.local:8443"\nLISTDONS_SNI_DEFAUT=localhost\nLISTDONS_HTTPS_PORT=8443\nLISTDONS_HSTS=0\n' > ~/n/deploy/.env
+          etat() { docker ps --format '{{.Names}} {{.Ports}}'; curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' 'http://localhost:8080/api/session?a=1'; curl -sk https://localhost:8443/api/session; echo; }
+          cd ~/n/deploy; bash deploy-rpi2.sh; echo "code $?"; etat
+          cd ~/n && rm -rf avant && mkdir avant && cp -a deploy prototype avant/
+          rsync -a --exclude node_modules --exclude data $GITHUB_WORKSPACE/deploy $GITHUB_WORKSPACE/prototype ~/n/
+          cd ~/n/deploy; bash deploy-rpi2.sh; echo "code $?"; etat
+          cd ~/n && docker compose -f deploy/docker-compose.rpi2.yml rm -sf caddy
+          rm -rf deploy prototype && cp -a avant/deploy avant/prototype . && cd deploy; bash deploy-rpi2.sh; echo "code $?"; etat
+        shell: bash {0}
+
   licences:
     name: Licences (REUSE, inventaire des dépendances)
     runs-on: ubuntu-latest
