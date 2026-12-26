@@ -1,7 +1,7 @@
 # List-dons — Spécifications
 
 > Fichier central des spécifications. **Source de vérité unique**, mis à jour à chaque évolution.
-> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-20
+> Statut : `BROUILLON — compréhension initiale` · Dernière mise à jour : 2026-12-26
 
 ---
 
@@ -76,6 +76,7 @@
 | 2026-12-15 | 3.35    | Claude | **Serveur sous un compte non root** (ticket #48) : l'image tourne sous `node` (uid 1000) ; un service jetable du compose (`proprietaire`) remet le volume `listdons_data` à ce compte avant chaque démarrage. Un fichier de données illisible (droits) arrête désormais le démarrage : le filet `.bak` ne sert qu'à une base **corrompue** (erreur d'analyse), jamais à une base illisible qu'il remplacerait par une version antérieure. La sauvegarde lit le volume en root explicite ; l'essai de restauration tourne sous `node`. |
 | 2026-12-20 | 3.36    | Claude | **Données existantes ramenées à 700/600** (ticket #80, suite de claude-config#778) : l'umask du 13/12 ne valait que pour les fichiers créés depuis ; en production, le dossier de données et `uploads/` restaient en 755, la base, son `.bak` et les reçus en 644. Au démarrage, le stockage (`store.restreindreDroits`, seul endroit, secret de session compris) ramène les dossiers à 700 et les fichiers à 600, sans suivre de lien symbolique ; un échec se signale au journal sans arrêter le démarrage. `save()` pose 600 sur son fichier temporaire : un `.tmp` resté d'une coupure gardait son mode à la réouverture, puis devenait la base. Le `.bak` reprend le mode de la base (mesuré sous Linux). Test : `test/fichiers.test.js`. |
 | 2026-12-20 | 3.37    | Claude | **`semver` 7.8.6** (ticket #82, GHSA-rfgr-cjwv-66j6, ReDoS dans l'analyse des plages) : la version 7.8.5, embarquée en exécution par `jsonwebtoken@9.0.3` (`^7.5.4`), est montée sans toucher à `jsonwebtoken`. Garde-fou : le job « Application » refuse désormais toute dépendance de production vulnérable dès **moderate** (`npm audit --omit=dev --audit-level=moderate`) ; au seuil **high**, l'alerte n'avait été vue que par Dependabot. |
+| 2026-12-26 | 3.38    | Claude | **HTTPS seul** (ticket #79, suite de #48), une fois l'autorité racine installée sur les appareils du foyer. Le port HTTP 8080 passe à Caddy, qui redirige (302) vers la même page en HTTPS et refuse un envoi avec un message affiché par l'écran ; `listdons_app` ne publie plus aucun port. Le cookie de session n'a plus qu'un nom, `__Host-ld_session`, toujours `Secure` ; l'ancien `ld_session` n'ouvre plus rien et le port HTTP l'efface. `http://` saisi sur 8443 mène aussi à `https://`. HSTS reste éteint : sans effet sur une adresse IP, il casserait la redirection sur un nom et vaudrait pour tout l'hôte. Garde-fous : `scripts/tester-transport.sh` (CI, job « Transport » : le vrai compose et le vrai Caddy), `test/transport.test.js`, et `deploy-rpi2.sh`, qui refuse une application publiant un port et constate la redirection (code 5). |
 
 ---
 
@@ -425,8 +426,8 @@ Réservé aux **entreprises**. L'application cible un **particulier** → **non 
 List-dons est **co-hébergée sur le RPi2** (même machine que **5Hostachy**) mais reste une **application totalement indépendante** : aucune interférence avec 5Hostachy, et **sans nom de domaine**.
 
 - **Isolation stricte** (défaut retenu — voir §8.1) : projet Docker Compose distinct, réseau/volumes/noms de conteneurs dédiés `listdons_*`, dossier dédié sur le RPi2, cron propre. **Aucun couplage** avec les scripts d'ops de 5Hostachy (déploiement, supervision, éventuel failover) — List-dons tourne en permanence sur le RPi2, quel que soit l'état actif/standby de 5Hostachy.
-- **Reverse proxy** : Caddy dédié à List-dons (`listdons_caddy`, HTTPS LAN `tls internal`, port **8443**, ticket #48) devant le port applicatif `8080`, qui reste servi en HTTP tant que l'autorité racine n'est pas installée sur les appareils ; **jamais 80/443** (réservés à 5Hostachy). Procédure : `deploy/README.md`, « HTTPS ».
-- **Accès local (LAN) uniquement — décidé** : accessible seulement depuis le réseau domestique via l'IP du RPi2 (`https://192.168.1.x:8443` par Caddy, `http://192.168.1.x:8080` gardé jusqu'à l'installation de la racine). **Aucune exposition sur Internet** (pas de tunnel, pas de redirection de port sur la box). Un accès distant (VPN **Tailscale/WireGuard**) reste une **option ultérieure**, non retenue pour l'instant.
+- **Reverse proxy** : Caddy dédié à List-dons (`listdons_caddy`, HTTPS LAN `tls internal`, port **8443**, ticket #48) devant l'application, qui ne publie elle-même aucun port ; le port HTTP `8080` ne fait que rediriger vers HTTPS (ticket #79) ; **jamais 80/443** (réservés à 5Hostachy). Procédure : `deploy/README.md`, « HTTPS ».
+- **Accès local (LAN) uniquement — décidé** : accessible seulement depuis le réseau domestique via l'IP du RPi2 (`https://192.168.1.x:8443` par Caddy ; `http://192.168.1.x:8080` y mène). **Aucune exposition sur Internet** (pas de tunnel, pas de redirection de port sur la box). Un accès distant (VPN **Tailscale/WireGuard**) reste une **option ultérieure**, non retenue pour l'instant.
 - Config par variables d'environnement (`.env` / `.env.example`).
 
 ```
@@ -454,7 +455,7 @@ Les deux applications partagent la machine, **rien d'autre**. Invariants à resp
 | Conteneurs | `hostachy_*` | `listdons_*` | Aucune collision de nom |
 | Réseau Docker | `hostachy` | `listdons` | Réseaux bridge distincts |
 | Volumes | `caddy_data`, `app_data`, `uploads`… | `listdons_data`, `listdons_uploads`… | Préfixés, jamais partagés |
-| Ports hôte | `80`, `443` | `8080`/`8443` (Caddy dédié) | List-dons **ne prend jamais** 80/443 |
+| Ports hôte | `80`, `443` | `8443` (HTTPS) et `8080` (redirection), Caddy dédié | List-dons **ne prend jamais** 80/443 |
 | Cron / ops | scripts propres (en root) | scripts propres `listdons-*` | **Aucun** hook croisé |
 | Sauvegardes | *(les siennes)* | `~/list-dons/backups` | Sauvegardes indépendantes |
 
@@ -494,7 +495,7 @@ Les deux applications partagent la machine, **rien d'autre**. Invariants à resp
 
 **Sécurité**
 - HTTPS via Caddy — **sans domaine** : TLS **auto-signé** (`tls internal`) sur le LAN (pas de Let's Encrypt). Certificat racine local à installer sur les appareils du foyer pour éviter les avertissements navigateur.
-- **CSP stricte** (pas d'`unsafe-inline` en prod) + headers `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, HSTS.
+- **CSP stricte** (pas d'`unsafe-inline` en prod) + headers `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`. **HSTS éteint** : ignoré sur une adresse IP, et sur un nom il casserait la redirection du port HTTP (`deploy/README.md`, « HSTS »).
 - **Authentification obligatoire** (mono-foyer, [§auth](specs/web/authentification.md)) : JWT en cookie **HttpOnly/Secure/SameSite=strict** (jamais localStorage) ; hachage **bcrypt** ; **rate limiting** + **verrouillage temporaire** sur la connexion ; messages d'erreur **non énumérants**. Pas d'inscription publique ; compte créé au 1er lancement.
 - Protection **path traversal** sur uploads de reçus ; validation serveur systématique ; secrets hors code (`.env` en `.gitignore`).
 - **Audit OWASP Top 10** avant chaque release (procédure d'audit à automatiser).

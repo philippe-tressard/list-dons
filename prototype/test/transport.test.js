@@ -40,6 +40,8 @@ test('le cookie de session est toujours __Host- et Secure, même si le proxy n�
   assert.strictEqual(r.headers.getSetCookie().length, 1);
   assert.match(c, /^__Host-ld_session=/);
   assert.match(c, /;\s*Secure/i);
+  assert.match(c, /;\s*HttpOnly/i);
+  assert.match(c, /;\s*SameSite=Strict/i);
 }));
 
 test('l’ancien cookie ld_session (port HTTP) n’ouvre plus de session', () => avecServeur({}, async (srv) => {

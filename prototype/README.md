@@ -32,7 +32,7 @@ npm install
 npm start
 ```
 
-Puis ouvrir **http://localhost:8080** (accessible aussi depuis le LAN).
+Puis ouvrir **http://localhost:8080** dans Chrome ou Firefox. Le cookie de session est toujours `Secure` : hors de HTTPS, un navigateur ne l'accepte que sur `localhost`, et Safari pas du tout. La connexion ne tient donc ni dans Safari, ni depuis un autre appareil du réseau : pour cela, passer par le Caddy de `deploy/`.
 Au premier lancement, créez votre compte.
 
 Variable `PORT` pour changer de port (défaut 8080). Données dans `prototype/data/` (non versionné).
@@ -66,5 +66,5 @@ Lance une instance isolée du serveur (dossier de données temporaire via `LISTD
 
 - Persistance = fichier JSON, désormais **avec écriture atomique + filet `.bak`** (cible : SQLite — non requis tant que l'usage reste mono-foyer). Hachage = bcrypt (cible : Argon2).
 - Récurrence générée à la création pour l'année en cours (pas de planificateur).
-- **HTTPS (LAN)** : servi par un **Caddy `tls internal`** dédié (port 8443, ticket #48) ; l'application ne croit que lui sur `X-Forwarded-*` (`lib/transport.js`). Le port HTTP 8080 reste ouvert tant que l'autorité racine n'est pas installée sur les appareils ; HSTS attend son retrait.
+- **HTTPS (LAN)** : servi par un **Caddy `tls internal`** dédié (port 8443, ticket #48) ; l'application ne croit que lui sur `X-Forwarded-*` (`lib/transport.js`). Le port HTTP 8080 du nœud ne fait que rediriger vers HTTPS (ticket #79) ; HSTS reste éteint (`deploy/README.md`, « HSTS »).
 - Pas encore : OCR des reçus, export CSV/JSON (portabilité RGPD).

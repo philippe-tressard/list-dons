@@ -11,7 +11,7 @@ Backend **Node.js / Express**, frontend **JS vanilla** (sans framework, sans bui
 | Tests | Auto-test du moteur fiscal (`node lib/fiscal.selftest.js`, cible prioritaire) |
 | Frontend | **JS vanilla + CSS** (zéro build, zéro dépendance front) |
 | PDF | **pdfkit** (rapport) + **pdf-lib** (fusion des reçus : images + pages PDF importées) |
-| Reverse proxy | **Caddy dédié** — HTTPS LAN (`tls internal`, port 8443, ticket #48) ; HTTP 8080 gardé jusqu'à l'installation de la racine |
+| Reverse proxy | **Caddy dédié** — HTTPS LAN (`tls internal`, port 8443, ticket #48) ; HTTP 8080 redirigé vers HTTPS (ticket #79) |
 | Déploiement | **Docker Compose** (RPi2, projet `listdons`) |
 
 ## Choix notables

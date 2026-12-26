@@ -35,18 +35,6 @@ test('un secret existant en 644 est ramené à 600 au démarrage, et reste le m�
   } finally { srv2.arreter(); }
 });
 
-test('en HTTP, le cookie de session est HttpOnly et SameSite=Strict, sans Secure : la connexion marche sur le réseau local', async () => {
-  const srv = await demarrer({ ...vide, utilisateur: utilisateurDeTest() });
-  try {
-    const r = await poster(srv, '/api/login', { identifiant: COMPTE.identifiant, password: COMPTE.motDePasse });
-    assert.strictEqual(r.status, 200);
-    const c = r.headers.get('set-cookie');
-    assert.match(c, /HttpOnly/i); assert.match(c, /SameSite=Strict/i);
-    assert.doesNotMatch(c, /;\s*Secure/i);
-    assert.strictEqual((await fetch(srv.url + '/api/exercices', { headers: { cookie: c.split(';')[0] } })).status, 200);
-  } finally { srv.arreter(); }
-});
-
 // ---- Conteneur non root (ticket #48) : un fichier de données illisible arrête le serveur ----
 // Sous un autre compte que le propriétaire des données, la base ou le secret peuvent devenir
 // illisibles. Le serveur doit alors refuser de démarrer : jamais repartir du filet `.bak` (une
