@@ -68,6 +68,14 @@ jobs:
           mode=$(docker run --rm --entrypoint sh listdons-ci -c 'printf %s "$NODE_ENV"')
           [ "$mode" = production ] || { echo "NODE_ENV='${mode}' dans l'image, production attendu."; exit 1; }
 
+  transport:
+    name: Transport (compose et Caddy de production)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Le port HTTP mène à HTTPS et ne sert jamais l'application en clair
+        run: bash scripts/tester-transport.sh
+
   licences:
     name: Licences (REUSE, inventaire des dépendances)
     runs-on: ubuntu-latest
